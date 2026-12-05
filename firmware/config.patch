@@ -1,0 +1,61 @@
+diff --git a/grbl/config.h b/grbl/config.h
+index 865e471..8906615 100644
+--- a/grbl/config.h
++++ b/grbl/config.h
+@@ -52,8 +52,8 @@
+ // unpredictable behavior!
+ //----------------------------------------------------------------------
+ 
+-#define N_AXIS 5        // Number of axes (3 to 6)
+-#define N_AXIS_LINEAR 3 // Number of linears axis, must be <= N_AXIS
++#define N_AXIS 4        // Number of axes (3 to 6)
++#define N_AXIS_LINEAR 4 // Number of linears axis, must be <= N_AXIS
+ 
+ // Axis indexing and names
+ #define AXIS_1 0        // Axis indexing value. Must start with 0 and be continuous.
+@@ -61,13 +61,13 @@
+ #define AXIS_2 1
+ #define AXIS_2_NAME 'Y'
+ #define AXIS_3 2
+-#define AXIS_3_NAME 'Z'
++#define AXIS_3_NAME 'U'
+ #if N_AXIS <3
+   #error "N_AXIS must be >= 3. N_AXIS < 3 is not implemented."
+ #endif
+ #if N_AXIS > 3
+   #define AXIS_4 3
+-  #define AXIS_4_NAME 'A' // Letter of axis number 4
++  #define AXIS_4_NAME 'V' // Letter of axis number 4
+ #endif
+ #if N_AXIS > 4
+   #define AXIS_5 4
+@@ -221,7 +221,7 @@
+ // If homing is enabled, homing init lock sets Grbl into an alarm state upon power up. This forces
+ // the user to perform the homing cycle (or override the locks) before doing anything else. This is
+ // mainly a safety feature to remind the user to home, since position is unknown to Grbl.
+-#define HOMING_INIT_LOCK // Comment to disable
++// #define HOMING_INIT_LOCK // WingCut: disabled, work relative to the set zero.
+ 
+ // Define the homing cycle patterns with bitmasks. The homing cycle first performs a search mode
+ // to quickly engage the limit switches, followed by a slower locate mode, and finished by a short
+@@ -239,8 +239,9 @@
+ // will not be affected by pin sharing.
+ // NOTE: Defaults are set for a traditional 3-axis CNC machine. Z-axis first to clear, followed by X & Y.
+ #if N_AXIS == 4 // 4 axis : homing
+-  #define HOMING_CYCLE_0 (1<<AXIS_3) // Home Z axis first to clear workspace.
+-  #define HOMING_CYCLE_1 ((1<<AXIS_1)|(1<<AXIS_2))     // OPTIONAL: uncomment to move X,Y at the same time.
++  // WingCut hot-wire cutter: X/Y left tower, U/V right tower.
++  #define HOMING_CYCLE_0 ((1<<AXIS_2)|(1<<AXIS_4)) // Vertical axes Y and V first.
++  #define HOMING_CYCLE_1 ((1<<AXIS_1)|(1<<AXIS_3)) // Then horizontal axes X and U.
+   //#define HOMING_CYCLE_1 (1<<AXIS_1) // Home X axis  // OPTIONAL: uncomment to move only X at a time.
+   //#define HOMING_CYCLE_2 (1<<AXIS_2) // Home Y axis  // OPTIONAL: uncomment to move only Y at a time.
+   //#define HOMING_CYCLE_3 (1<<AXIS_4) // Home 4th axis (A)
+@@ -286,7 +287,7 @@
+ // After homing, Grbl will set by default the entire machine space into negative space, as is typical
+ // for professional CNC machines, regardless of where the limit switches are located. Uncomment this
+ // define to force Grbl to always set the machine origin at the homed location despite switch orientation.
+-// #define HOMING_FORCE_SET_ORIGIN // Uncomment to enable.
++#define HOMING_FORCE_SET_ORIGIN // WingCut: limit switches are at 0.
+ 
+ // Number of blocks Grbl executes upon startup. These blocks are stored in EEPROM, where the size
+ // and addresses are defined in settings.h. With the current settings, up to 2 startup blocks may

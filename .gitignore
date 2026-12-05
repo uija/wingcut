@@ -27,3 +27,7 @@ coverage.*
 *.swp
 .DS_Store
 Thumbs.db
+
+# Firmware build
+/firmware/build/
+/firmware/.pio/
