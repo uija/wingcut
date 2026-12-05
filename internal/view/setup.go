@@ -246,11 +246,12 @@ func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimension
 		layout.Rigid(ui.PageTitle(style, i18n.T("Setup"), gtx).Layout),
 		spacer(12),
 	}
+	children = append(children, v.connectionRows(style)...)
 	// The motion test sits next to the profile, so values and their test
 	// are on screen together.
 	profile := append([]layout.FlexChild{layout.Rigid(ui.HeaderLabel(style, i18n.T("Machine profile")).Layout), spacer(4)}, v.profileRows(style)...)
 	motion := v.motionRows(style)
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+	children = append(children, spacer(20), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, profile...)

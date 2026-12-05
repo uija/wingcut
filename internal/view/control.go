@@ -8,7 +8,8 @@ import (
 )
 
 // ControlLayout is the Control area: connecting and operating the
-// machine. The setup uses the same connection for its motion test.
+// machine. Setup shows the same connection, for installing the firmware
+// and the motion test.
 func (v *setupView) ControlLayout(style *ui.Style, gtx layout.Context) layout.Dimensions {
 	v.fields.form.LayoutInputLayer(gtx)
 	children := []layout.FlexChild{
