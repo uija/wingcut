@@ -1,0 +1,29 @@
+# Build output
+/wingcut
+/wingcut-*
+*.exe
+*.app/
+*.dmg
+*.apk
+*.aab
+*.ipa
+/dist/
+/build/
+
+# Windows resources generated at build time
+*.syso
+
+# Go tooling
+*.test
+*.out
+coverage.*
+
+# Local environment
+.env
+
+# Editors and OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

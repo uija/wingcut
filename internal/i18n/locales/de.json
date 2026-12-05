@@ -1,0 +1,15 @@
+{
+  "name": "Deutsch",
+  "messages": {
+    "File": "Datei",
+    "Quit": "Beenden",
+    "Settings": "Einstellungen",
+    "Language": "Sprache",
+    "Design": "Design",
+    "Setup": "Einrichten",
+    "Control": "Steuern",
+    "Ready": "Bereit",
+    "%s is not implemented yet.": "%s ist noch nicht umgesetzt.",
+    "No items available": "Keine Einträge vorhanden"
+  }
+}

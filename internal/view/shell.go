@@ -1,0 +1,169 @@
+package view
+
+import (
+	"log"
+
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"github.com/uija/wingcut/internal/config"
+	"github.com/uija/wingcut/internal/i18n"
+	"github.com/uija/wingcut/internal/style"
+	"github.com/uija/wingcut/internal/ui"
+	"github.com/uija/wingcut/internal/ui/menu"
+)
+
+// area is one main section of the application, selectable in the sidebar.
+type area struct {
+	label  string // English source text, translated when rendered
+	click  widget.Clickable
+	layout ui.Widget
+}
+
+// Shell is the root application view.
+type Shell struct {
+	style       *ui.Style
+	config      *config.Config
+	closeWindow func()
+	menuBar     *menu.Bar
+	areas       []*area
+	active      *area
+}
+
+// NewShell constructs the root application view.
+func NewShell(cfg *config.Config, closeWindow func()) *Shell {
+	ui.Init()
+
+	style.Style.OriginalShaper = style.Style.Theme.Shaper
+	style.Style.OriginalFace = style.Style.Theme.Face
+	style.Style.DefaultPalette = style.Style.Palette
+	style.Style.Theme.Palette.Bg = style.Style.Palette.Window
+	style.Style.Theme.Palette.Fg = style.Style.Palette.Text
+
+	s := &Shell{
+		style:       &style.Style,
+		config:      cfg,
+		closeWindow: closeWindow,
+	}
+	s.areas = []*area{
+		{label: "Design", layout: placeholder("Design")},
+		{label: "Setup", layout: placeholder("Setup")},
+		{label: "Control", layout: placeholder("Control")},
+	}
+	s.active = s.areas[0]
+	s.buildMenu()
+	return s
+}
+
+// buildMenu creates the menu bar in the current language. It is rebuilt when
+// the language changes.
+func (s *Shell) buildMenu() {
+	s.menuBar = menu.NewBar(s.style, "WINGCUT")
+	fileMenu := s.menuBar.AddMenu(i18n.T("File"))
+	fileMenu.AddItem(i18n.T("Quit"), s.closeWindow)
+
+	settingsMenu := s.menuBar.AddMenu(i18n.T("Settings"))
+	languageMenu := settingsMenu.AddMenu(i18n.T("Language"))
+	for _, language := range i18n.Languages() {
+		languageMenu.AddItem(language.Name, func() {
+			s.setLanguage(language.Code)
+		})
+	}
+}
+
+func (s *Shell) setLanguage(code string) {
+	if err := i18n.SetLanguage(code); err != nil {
+		log.Printf("Unable to set language. %v", err)
+		return
+	}
+	s.config.Language = code
+	if err := s.config.Save(); err != nil {
+		log.Printf("Unable to save config. %v", err)
+	}
+	s.buildMenu()
+}
+
+// Layout renders the complete application view.
+func (s *Shell) Layout(gtx layout.Context) layout.Dimensions {
+	paint.Fill(gtx.Ops, s.style.Palette.Window)
+	s.update(gtx)
+	return layout.Stack{}.Layout(gtx,
+		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(s.menuBar.LayoutBar),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+						layout.Rigid(s.layoutSidebar),
+						layout.Flexed(1, s.layoutMain),
+					)
+				}),
+				layout.Rigid(s.layoutStatus),
+			)
+		}),
+		layout.Stacked(s.menuBar.LayoutOverlay),
+	)
+}
+
+func (s *Shell) update(gtx layout.Context) {
+	for _, a := range s.areas {
+		if a.click.Clicked(gtx) {
+			s.active = a
+		}
+	}
+	s.menuBar.Update(gtx)
+}
+
+func (s *Shell) layoutSidebar(gtx layout.Context) layout.Dimensions {
+	gtx.Constraints.Min.Y = gtx.Constraints.Max.Y
+	children := make([]layout.FlexChild, 0, len(s.areas)+1)
+	children = append(children, layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout))
+	for _, a := range s.areas {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			link := ui.Link(s.style, &a.click, i18n.T(a.label))
+			link.Size = 16
+			link.FontWeight = font.SemiBold
+			if a == s.active {
+				link.TextColor = s.style.Palette.Accent
+			} else {
+				link.TextColor = s.style.Palette.Muted
+			}
+			link.Padding[ui.PADDING_TOP] = 16
+			link.Padding[ui.PADDING_RIGHT] = 16
+			link.Padding[ui.PADDING_BOTTOM] = 8
+			link.Padding[ui.PADDING_LEFT] = 16
+			return layout.Inset{Bottom: unit.Dp(4)}.Layout(gtx, link.Layout)
+		}))
+	}
+	return ui.ColoredRow(gtx, s.style.Palette.Panel, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	})
+}
+
+func (s *Shell) layoutMain(gtx layout.Context) layout.Dimensions {
+	return layout.UniformInset(unit.Dp(ui.PAGE_PADDING)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return s.active.layout(s.style, gtx)
+	})
+}
+
+func (s *Shell) layoutStatus(gtx layout.Context) layout.Dimensions {
+	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(30))
+	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
+	ui.Fill(gtx, s.style.Palette.Chrome)
+	return layout.Inset{Left: unit.Dp(14), Right: unit.Dp(14), Top: unit.Dp(4)}.Layout(gtx,
+		ui.Label(s.style, i18n.T("Ready")).Layout)
+}
+
+// placeholder renders an area that is not implemented yet.
+func placeholder(title string) ui.Widget {
+	return func(style *ui.Style, gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(ui.PageTitle(style, i18n.T(title), gtx).Layout),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+			layout.Rigid(ui.ColorLabel(style.Palette.Muted,
+				ui.Label(style, i18n.Tf("%s is not implemented yet.", i18n.T(title)))).Layout),
+		)
+	}
+}
