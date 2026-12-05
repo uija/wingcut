@@ -1,5 +1,5 @@
 diff --git a/grbl/config.h b/grbl/config.h
-index 865e471..8906615 100644
+index 865e471..b89cd66 100644
 --- a/grbl/config.h
 +++ b/grbl/config.h
 @@ -52,8 +52,8 @@
@@ -38,7 +38,7 @@ index 865e471..8906615 100644
  
  // Define the homing cycle patterns with bitmasks. The homing cycle first performs a search mode
  // to quickly engage the limit switches, followed by a slower locate mode, and finished by a short
-@@ -239,8 +239,9 @@
+@@ -239,8 +239,14 @@
  // will not be affected by pin sharing.
  // NOTE: Defaults are set for a traditional 3-axis CNC machine. Z-axis first to clear, followed by X & Y.
  #if N_AXIS == 4 // 4 axis : homing
@@ -47,10 +47,15 @@ index 865e471..8906615 100644
 +  // WingCut hot-wire cutter: X/Y left tower, U/V right tower.
 +  #define HOMING_CYCLE_0 ((1<<AXIS_2)|(1<<AXIS_4)) // Vertical axes Y and V first.
 +  #define HOMING_CYCLE_1 ((1<<AXIS_1)|(1<<AXIS_3)) // Then horizontal axes X and U.
++  // WingCut: defaults of the runtime settings $40-$44: left tower switches on X-min/X-max,
++  // right tower on Z-min/Z-max, normally open. The homing cycles above are the defaults
++  // of $45-$47.
++  #define WC_DEFAULT_LIMIT_INPUTS { 1, 2, 5, 6 }
++  #define WC_DEFAULT_LIMIT_INVERT_MASK 0
    //#define HOMING_CYCLE_1 (1<<AXIS_1) // Home X axis  // OPTIONAL: uncomment to move only X at a time.
    //#define HOMING_CYCLE_2 (1<<AXIS_2) // Home Y axis  // OPTIONAL: uncomment to move only Y at a time.
    //#define HOMING_CYCLE_3 (1<<AXIS_4) // Home 4th axis (A)
-@@ -286,7 +287,7 @@
+@@ -286,7 +292,7 @@
  // After homing, Grbl will set by default the entire machine space into negative space, as is typical
  // for professional CNC machines, regardless of where the limit switches are located. Uncomment this
  // define to force Grbl to always set the machine origin at the homed location despite switch orientation.
@@ -193,7 +198,7 @@ index 3186e33..78c83d3 100644
    // Define spindle enable and spindle direction output pins.
    #define SPINDLE_ENABLE_DDR      DDRG
 diff --git a/grbl/grbl.h b/grbl/grbl.h
-index 707e112..272be99 100644
+index 707e112..2bf679c 100644
 --- a/grbl/grbl.h
 +++ b/grbl/grbl.h
 @@ -24,7 +24,7 @@
@@ -201,7 +206,220 @@ index 707e112..272be99 100644
  // Grbl versioning system
  #define GRBL_VERSION "1.2i"
 -#define GRBL_VERSION_BUILD "20260521"
-+#define GRBL_VERSION_BUILD "20260521-wc2" // WingCut build 2: Z/E0 swapped
++#define GRBL_VERSION_BUILD "20260521-wc3" // WingCut build 3: Z/E0 swapped, limit inputs and homing cycles as settings
  
  // Define standard libraries used by Grbl.
  #include <avr/io.h>
+diff --git a/grbl/limits.c b/grbl/limits.c
+index 97ba922..1e4f7ff 100644
+--- a/grbl/limits.c
++++ b/grbl/limits.c
+@@ -111,64 +111,31 @@ void limits_init()
+   #endif
+ }
+ 
+-#if N_AXIS == 4
+-  static volatile uint8_t * const max_limit_pins[N_AXIS] = {&MAX_LIMIT_PIN(0), &MAX_LIMIT_PIN(1), &MAX_LIMIT_PIN(2), &MAX_LIMIT_PIN(3)};
+-  static volatile uint8_t * const min_limit_pins[N_AXIS] = {&MIN_LIMIT_PIN(0), &MIN_LIMIT_PIN(1), &MIN_LIMIT_PIN(2), &MIN_LIMIT_PIN(3)};
+-  static const uint8_t max_limit_bits[N_AXIS] = {MAX_LIMIT_BIT(0), MAX_LIMIT_BIT(1), MAX_LIMIT_BIT(2), MAX_LIMIT_BIT(3)};
+-  static const uint8_t min_limit_bits[N_AXIS] = {MIN_LIMIT_BIT(0), MIN_LIMIT_BIT(1), MIN_LIMIT_BIT(2), MIN_LIMIT_BIT(3)};
+-#elif N_AXIS == 5
+-  static volatile uint8_t * const max_limit_pins[N_AXIS] = {&MAX_LIMIT_PIN(0), &MAX_LIMIT_PIN(1), &MAX_LIMIT_PIN(2), &MAX_LIMIT_PIN(3), &MAX_LIMIT_PIN(4)};
+-  static volatile uint8_t * const min_limit_pins[N_AXIS] = {&MIN_LIMIT_PIN(0), &MIN_LIMIT_PIN(1), &MIN_LIMIT_PIN(2), &MIN_LIMIT_PIN(3), &MIN_LIMIT_PIN(4)};
+-  static const uint8_t max_limit_bits[N_AXIS] = {MAX_LIMIT_BIT(0), MAX_LIMIT_BIT(1), MAX_LIMIT_BIT(2), MAX_LIMIT_BIT(3), MAX_LIMIT_BIT(4)};
+-  static const uint8_t min_limit_bits[N_AXIS] = {MIN_LIMIT_BIT(0), MIN_LIMIT_BIT(1), MIN_LIMIT_BIT(2), MIN_LIMIT_BIT(3), MIN_LIMIT_BIT(4)};
+-#elif N_AXIS == 6
+-  static volatile uint8_t * const max_limit_pins[N_AXIS] = {&MAX_LIMIT_PIN(0), &MAX_LIMIT_PIN(1), &MAX_LIMIT_PIN(2), &MAX_LIMIT_PIN(3), &MAX_LIMIT_PIN(4), &MAX_LIMIT_PIN(5)};
+-  static volatile uint8_t * const min_limit_pins[N_AXIS] = {&MIN_LIMIT_PIN(0), &MIN_LIMIT_PIN(1), &MIN_LIMIT_PIN(2), &MIN_LIMIT_PIN(3), &MIN_LIMIT_PIN(4), &MIN_LIMIT_PIN(5)};
+-  static const uint8_t max_limit_bits[N_AXIS] = {MAX_LIMIT_BIT(0), MAX_LIMIT_BIT(1), MAX_LIMIT_BIT(2), MAX_LIMIT_BIT(3), MAX_LIMIT_BIT(4), MAX_LIMIT_BIT(5)};
+-  static const uint8_t min_limit_bits[N_AXIS] = {MIN_LIMIT_BIT(0), MIN_LIMIT_BIT(1), MIN_LIMIT_BIT(2), MIN_LIMIT_BIT(3), MIN_LIMIT_BIT(4), MIN_LIMIT_BIT(5)};
+-#else
+-  static volatile uint8_t * const max_limit_pins[N_AXIS] = {&MAX_LIMIT_PIN(0), &MAX_LIMIT_PIN(1), &MAX_LIMIT_PIN(2)};
+-  static volatile uint8_t * const min_limit_pins[N_AXIS] = {&MIN_LIMIT_PIN(0), &MIN_LIMIT_PIN(1), &MIN_LIMIT_PIN(2)};
+-  static const uint8_t max_limit_bits[N_AXIS] = {MAX_LIMIT_BIT(0), MAX_LIMIT_BIT(1), MAX_LIMIT_BIT(2)};
+-  static const uint8_t min_limit_bits[N_AXIS] = {MIN_LIMIT_BIT(0), MIN_LIMIT_BIT(1), MIN_LIMIT_BIT(2)};
+-#endif
++// WingCut: the RAMPS endstop connectors an axis can read, numbered from 1 as in $40+.
++// X-min D3, X-max D2, Y-min D14, Y-max D15, Z-min D18, Z-max D19, AUX-2 D42, AUX-2 D40.
++// limits_init() sets them all up, as they are the min/max pins of the four axes.
++static volatile uint8_t * const wc_limit_pins[WC_LIMIT_INPUTS] = {&PINE, &PINE, &PINJ, &PINJ, &PIND, &PIND, &PINL, &PING};
++static const uint8_t wc_limit_bits[WC_LIMIT_INPUTS] = {5, 4, 1, 0, 3, 2, 7, 1};
+ 
+ // Returns limit state as a bit-wise uint8 variable. Each bit indicates an axis limit, where
+-// triggered is 1 and not triggered is 0. Invert mask is applied. Axes are defined by their
+-// number in bit position, i.e. AXIS_3 is (1<<2) or bit 2, and AXIS_2 is (1<<1) or bit 1.
++// triggered is 1 and not triggered is 0. Axes are defined by their number in bit position,
++// i.e. AXIS_3 is (1<<2) or bit 2, and AXIS_2 is (1<<1) or bit 1.
++// WingCut: each axis reads the one input chosen by its $40+ setting. Inputs pull up, so a
++// switch to ground triggers when closed; $44 inverts single axes for normally closed
++// switches, $5 inverts all.
+ uint8_t limits_get_state()
+ {
+-  uint8_t limit_state_max = 0;
+-  uint8_t limit_state_min = 0;
+-  uint8_t pin;
+-  uint8_t idx;
+-  uint8_t unused_bits = 0xff - (1<<N_AXIS) + 1;
+-  #ifdef INVERT_LIMIT_PIN_MASK
+-    #error "INVERT_LIMIT_PIN_MASK is not implemented, use INVERT_<MAX|MIN>_LIMIT_PIN_MASK"
+-  #endif
++  uint8_t state = 0;
++  uint8_t idx, input, triggered;
+   for (idx=0; idx<N_AXIS; idx++) {
+-    pin = *max_limit_pins[idx] & (1<<max_limit_bits[idx]);
+-    pin = !pin;
+-    #ifdef INVERT_MAX_LIMIT_PIN_MASK
+-      if (bit_istrue(INVERT_MAX_LIMIT_PIN_MASK, bit(idx))) { pin = !pin; }
+-    #endif
+-    if (pin) {
+-      limit_state_max |= (1 << idx);
+-    }
+-    pin = *min_limit_pins[idx] & (1<<min_limit_bits[idx]);
+-    pin = !pin;
+-    #ifdef INVERT_MIN_LIMIT_PIN_MASK
+-      if (bit_istrue(INVERT_MIN_LIMIT_PIN_MASK, bit(idx))) { pin = !pin; }
+-    #endif
+-    if (pin) {
+-      limit_state_min |= (1 << idx);
+-    }
+-  }
+-  if (bit_istrue(settings.flags,BITFLAG_INVERT_LIMIT_PINS)) {
+-    return(~((limit_state_max & limit_state_min) | unused_bits));
+-  } else {
+-    return(limit_state_max | limit_state_min);
++    input = settings.limit_input[idx];
++    if (input == 0 || input > WC_LIMIT_INPUTS) { continue; }
++    triggered = !(*wc_limit_pins[input-1] & (1<<wc_limit_bits[input-1]));
++    if (bit_istrue(settings.limit_invert_mask, bit(idx))) { triggered = !triggered; }
++    if (bit_istrue(settings.flags, BITFLAG_INVERT_LIMIT_PINS)) { triggered = !triggered; }
++    if (triggered) { state |= bit(idx); }
+   }
++  return(state);
+ }
+ 
+ #ifdef ENABLE_RAMPS_HW_LIMITS
+diff --git a/grbl/motion_control.c b/grbl/motion_control.c
+index c6646e0..f45e7ac 100644
+--- a/grbl/motion_control.c
++++ b/grbl/motion_control.c
+@@ -417,24 +417,10 @@ void mc_homing_cycle(uint8_t cycle_mask)
+   #endif
+   {
+     // Search to engage all axes limit switches at faster homing seek rate.
+-    limits_go_home(HOMING_CYCLE_0);  // Homing cycle 0
+-    #ifdef HOMING_CYCLE_1
+-      limits_go_home(HOMING_CYCLE_1);  // Homing cycle 1
+-    #endif
+-    #ifdef HOMING_CYCLE_2
+-      limits_go_home(HOMING_CYCLE_2);  // Homing cycle 2
+-    #endif
+-    #if N_AXIS > 3
+-      #ifdef HOMING_CYCLE_3
+-        limits_go_home(HOMING_CYCLE_3);  // Homing cycle 3
+-      #endif
+-      #ifdef HOMING_CYCLE_4
+-        limits_go_home(HOMING_CYCLE_4);  // Homing cycle 4
+-      #endif
+-      #ifdef HOMING_CYCLE_5
+-        limits_go_home(HOMING_CYCLE_5);  // Homing cycle 5
+-      #endif
+-    #endif
++    // WingCut: the cycles come from the settings $45-$47; an empty cycle is skipped.
++    for (uint8_t wc=0; wc<WC_HOMING_CYCLES; wc++) {
++      if (settings.homing_cycle[wc]) { limits_go_home(settings.homing_cycle[wc]); }
++    }
+   }
+ 
+   protocol_execute_realtime(); // Check for reset and set system abort.
+diff --git a/grbl/report.c b/grbl/report.c
+index e55f4e0..e659578 100644
+--- a/grbl/report.c
++++ b/grbl/report.c
+@@ -288,6 +288,10 @@ void report_grbl_settings() {
+     report_util_float_setting(35,settings.volts_max, N_DECIMAL_SETTINGVALUE);
+     report_util_float_setting(36,settings.volts_min, N_DECIMAL_SETTINGVALUE);
+   #endif
++  // WingCut settings
++  for (uint8_t wc=0; wc<N_AXIS; wc++) { report_util_uint8_setting(WC_SETTING_LIMIT_INPUT+wc,settings.limit_input[wc]); }
++  report_util_uint8_setting(WC_SETTING_LIMIT_INVERT,settings.limit_invert_mask);
++  for (uint8_t wc=0; wc<WC_HOMING_CYCLES; wc++) { report_util_uint8_setting(WC_SETTING_HOMING_CYCLE+wc,settings.homing_cycle[wc]); }
+   // Print axis settings
+   uint8_t idx, set_idx;
+   uint8_t val = AXIS_SETTINGS_START_VAL;
+diff --git a/grbl/settings.c b/grbl/settings.c
+index 0e119d4..5106ba4 100644
+--- a/grbl/settings.c
++++ b/grbl/settings.c
+@@ -47,6 +47,9 @@ const __flash settings_t defaults = {
+     .homing_seek_rate = DEFAULT_HOMING_SEEK_RATE,
+     .homing_debounce_delay = DEFAULT_HOMING_DEBOUNCE_DELAY,
+     .homing_pulloff = DEFAULT_HOMING_PULLOFF,
++    .limit_input = WC_DEFAULT_LIMIT_INPUTS,
++    .limit_invert_mask = WC_DEFAULT_LIMIT_INVERT_MASK,
++    .homing_cycle = { HOMING_CYCLE_0, HOMING_CYCLE_1, 0 },
+     .flags = (DEFAULT_REPORT_INCHES << BIT_REPORT_INCHES) |
+              (DEFAULT_LASER_MODE << BIT_LASER_MODE) |
+              (DEFAULT_INVERT_ST_ENABLE << BIT_INVERT_ST_ENABLE) |
+@@ -328,7 +331,22 @@ uint8_t settings_store_global_setting(uint8_t parameter, float value) {
+         case 35: settings.volts_max = value; output_pwm_init(); break;
+         case 36: settings.volts_min = value; output_pwm_init(); break;
+       #endif
++      case WC_SETTING_LIMIT_INVERT:
++        if (int_value >= bit(N_AXIS)) { return(STATUS_INVALID_STATEMENT); }
++        settings.limit_invert_mask = int_value;
++        break;
+       default:
++        // WingCut: limit input per axis and homing cycles.
++        if (parameter >= WC_SETTING_LIMIT_INPUT && parameter < WC_SETTING_LIMIT_INPUT+N_AXIS) {
++          if (int_value > WC_LIMIT_INPUTS) { return(STATUS_INVALID_STATEMENT); }
++          settings.limit_input[parameter-WC_SETTING_LIMIT_INPUT] = int_value;
++          break;
++        }
++        if (parameter >= WC_SETTING_HOMING_CYCLE && parameter < WC_SETTING_HOMING_CYCLE+WC_HOMING_CYCLES) {
++          if (int_value >= bit(N_AXIS)) { return(STATUS_INVALID_STATEMENT); }
++          settings.homing_cycle[parameter-WC_SETTING_HOMING_CYCLE] = int_value;
++          break;
++        }
+         return(STATUS_INVALID_STATEMENT);
+     }
+   }
+diff --git a/grbl/settings.h b/grbl/settings.h
+index 5931f5d..4e63743 100644
+--- a/grbl/settings.h
++++ b/grbl/settings.h
+@@ -31,7 +31,7 @@
+ 
+ // Version of the EEPROM data. Will be used to migrate existing data from older versions of Grbl
+ // when firmware is upgraded. Always stored in byte 0 of eeprom
+-#define SETTINGS_VERSION 10  // NOTE: Check settings_reset() when moving to next version.
++#define SETTINGS_VERSION 11  // WingCut: 11 adds limit inputs, limit invert mask and homing cycles.
+ 
+ // Define bit flag masks for the boolean settings in settings.flag.
+ #define BIT_REPORT_INCHES      0
+@@ -80,6 +80,13 @@
+ // #define SETTING_INDEX_G92    N_COORDINATE_SYSTEM+2  // Coordinate offset (G92.2,G92.3 not supported)
+ 
+ // Define Grbl axis settings numbering scheme. Starts at START_VAL, every INCREMENT, over N_SETTINGS.
++// WingCut settings, see settings_t.
++#define WC_SETTING_LIMIT_INPUT   40 // $40 to $40+N_AXIS-1
++#define WC_SETTING_LIMIT_INVERT  44
++#define WC_SETTING_HOMING_CYCLE  45 // $45 to $47
++#define WC_HOMING_CYCLES         3
++#define WC_LIMIT_INPUTS          8  // X-min, X-max, Y-min, Y-max, Z-min, Z-max, D42, D40
++
+ #define AXIS_N_SETTINGS          4
+ #define AXIS_SETTINGS_START_VAL  100 // NOTE: Reserving settings values >= 100 for axis settings. Up to 255.
+ #define AXIS_SETTINGS_INCREMENT  10  // Must be greater than the number of axis settings
+@@ -119,6 +126,12 @@ typedef struct {
+   float homing_seek_rate;
+   uint16_t homing_debounce_delay;
+   float homing_pulloff;
++  // WingCut: which RAMPS endstop connector each axis reads ($40+: 0 none, 1 X-min,
++  // 2 X-max, 3 Y-min, 4 Y-max, 5 Z-min, 6 Z-max, 7 D42, 8 D40), which axes have normally closed switches ($44) and the axes moved in each
++  // homing cycle ($45+, 0 = cycle unused).
++  uint8_t limit_input[N_AXIS];
++  uint8_t limit_invert_mask;
++  uint8_t homing_cycle[WC_HOMING_CYCLES];
+ } settings_t;
+ extern settings_t settings;
+ 

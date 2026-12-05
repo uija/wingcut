@@ -84,23 +84,29 @@ func TestMotionSettings(t *testing.T) {
 	p.Axes[3].Invert = true
 	p.Axes[3].StepsPerMM = 400
 	s := p.MotionSettings()
-	if s[3] != "10" || s[20] != "0" || s[1] != "255" || s[21] != "0" || s[5] != "0" || s[103] != "400.000" || s[100] != "80.000" || s[111] != "1000.000" || s[130] != "500.000" {
+	if s[3] != "10" || s[20] != "0" || s[1] != "255" || s[21] != "1" || s[5] != "0" || s[103] != "400.000" || s[100] != "80.000" || s[111] != "1000.000" || s[130] != "500.000" {
 		t.Fatalf("settings %v", s)
 	}
 }
 
-func TestHardLimitsWithLimitSwitch(t *testing.T) {
+func TestLimitSettings(t *testing.T) {
 	p := New("m")
-	p.Axes[2].LimitSwitch = true
-	if s := p.MotionSettings(); s[21] != "1" {
-		t.Fatalf("$21=%s", s[21])
+	p.Axes[0].NormallyClosed = true
+	p.Axes[3].NormallyClosed = true
+	s := p.LimitSettings()
+	want := map[int]string{5: "0", 21: "1", 40: "1", 41: "2", 42: "5", 43: "6", 44: "9"}
+	for n, v := range want {
+		if s[n] != v {
+			t.Errorf("$%d=%s, want %s", n, s[n], v)
+		}
 	}
-}
-
-func TestNormallyClosedLimits(t *testing.T) {
-	p := New("m")
-	p.LimitsNormallyClosed = true
-	if s := p.MotionSettings(); s[5] != "1" {
-		t.Fatalf("$5=%s", s[5])
+	for i := range p.Axes {
+		p.Axes[i].LimitInput = 0
+	}
+	if s := p.LimitSettings(); s[21] != "0" || s[40] != "0" {
+		t.Fatalf("without switches: %v", s)
+	}
+	if m := p.MotionSettings(); m[44] != "9" || m[100] != "80.000" {
+		t.Fatal("motion settings lack the limit settings")
 	}
 }

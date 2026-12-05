@@ -231,7 +231,9 @@
     "Max. speed (mm/min)": "Max. Geschwindigkeit (mm/min)",
     "Acceleration (mm/s²)": "Beschleunigung (mm/s²)",
     "Reverse direction": "Richtung umkehren",
-    "Limit switch": "Endschalter",
+    "Limit switch input": "Endschalter-Anschluss",
+    "Normally closed switch": "Öffner",
+    "none": "keiner",
     "Distance between the towers": "Abstand der Türme",
     "Wire control": "Drahtsteuerung",
     "Manual": "Manuell",
@@ -252,7 +254,6 @@
     "The controller refused %q (error %d).": "Die Steuerung hat „%s“ abgelehnt (Fehler %d).",
     "Moving failed: %v": "Fahren fehlgeschlagen: %v",
     "Limit switches": "Endschalter",
-    "Limit switches are normally closed": "Endschalter sind Öffner",
     "none triggered": "keiner ausgelöst",
     "A limit switch is triggered. The next move runs without limit switch protection: move away from the switch.": "Ein Endschalter ist ausgelöst. Die nächste Fahrt läuft ohne Endschalter-Schutz: vom Schalter wegfahren."
   }

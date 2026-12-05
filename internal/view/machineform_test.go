@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"image"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,7 +134,8 @@ func TestSetupJogsAndStops(t *testing.T) {
 			break
 		}
 	}
-	if commands[0] != "$1=255" || commands[1] != "$3=0" || commands[2] != "$5=0" || commands[3] != "$20=0" || commands[4] != "$21=0" || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
+	want := []string{"$1=255", "$3=0", "$5=0", "$20=0", "$21=1", "$40=1", "$41=2", "$42=5", "$43=6", "$44=0"}
+	if !slices.Equal(commands[:len(want)], want) || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
 		t.Fatalf("sent %v", commands)
 	}
 	var ops op.Ops
@@ -153,7 +155,7 @@ func TestSetupJogsAndStops(t *testing.T) {
 	}
 }
 
-func TestSetupSendsLimitInvertAtOnce(t *testing.T) {
+func TestSetupSendsLimitSettingsAtOnce(t *testing.T) {
 	v, _ := testSetup(t)
 	app, board := net.Pipe()
 	defer board.Close()
@@ -162,14 +164,27 @@ func TestSetupSendsLimitInvertAtOnce(t *testing.T) {
 	conn := grbl.Attach(app)
 	defer conn.Close()
 	v.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
-	v.profile.LimitsNormallyClosed = true
-	v.sendLimitInvert()
-	select {
-	case c := <-sent:
-		if c != "$5=1" {
-			t.Fatalf("sent %q", c)
+	// Y's switch is a normally closed one on Z-max.
+	choice := v.axisCells["limit_input"][1].(*selectField)
+	choice.box.SetSelected(6)
+	v.profile.Axes[1].LimitInput = 6
+	v.profile.Axes[1].NormallyClosed = true
+	v.limitsChanged()
+	var got []string
+	for len(got) < 7 {
+		select {
+		case c := <-sent:
+			got = append(got, c)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("sent only %v", got)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("$5 not sent")
+	}
+	want := []string{"$5=0", "$21=1", "$40=1", "$41=6", "$42=5", "$43=6", "$44=2"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sent %v", got)
+	}
+	profiles, _ := v.store.List()
+	if len(profiles) != 1 || profiles[0].Axes[1].LimitInput != 6 {
+		t.Fatal("not saved")
 	}
 }

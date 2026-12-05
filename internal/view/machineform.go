@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"strconv"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -90,12 +91,30 @@ func (v *setupView) profileFields(fs *fieldSet) {
 		}
 		v.axisCells[row] = cells
 	}
-	for _, row := range []string{"invert", "limit"} {
+	inputs := make([]string, len(machine.LimitInputs))
+	inputLabels := slices.Clone(machine.LimitInputs)
+	inputLabels[0] = i18n.T("none")
+	for i := range inputs {
+		inputs[i] = strconv.Itoa(i)
+	}
+	for _, row := range []string{"invert", "limit_input", "normally_closed"} {
 		cells := new([4]field)
 		for i := range p.Axes {
 			a := &p.Axes[i]
-			value := map[string]*bool{"invert": &a.Invert, "limit": &a.LimitSwitch}[row]
-			cells[i] = fs.check(fmt.Sprintf("%s_%d", row, i), noLabel, value, v.saveProfile)
+			key := fmt.Sprintf("%s_%d", row, i)
+			switch row {
+			case "invert":
+				cells[i] = fs.check(key, noLabel, &a.Invert, v.saveProfile)
+			case "normally_closed":
+				cells[i] = fs.check(key, noLabel, &a.NormallyClosed, v.limitsChanged)
+			case "limit_input":
+				choice := fs.choice(key, noLabel, inputs, inputLabels, true, strconv.Itoa(a.LimitInput), func(value string) {
+					a.LimitInput, _ = strconv.Atoi(value)
+					v.limitsChanged()
+				})
+				choice.width = axisCellWidth
+				cells[i] = choice
+			}
 		}
 		v.axisCells[row] = cells
 	}
@@ -110,10 +129,6 @@ func (v *setupView) profileFields(fs *fieldSet) {
 		v.saveProfile()
 	})
 	fs.number("heat_up", "Heat-up time", "s", &p.HeatUp, v.saveProfile)
-	fs.check("limits_nc", "Limit switches are normally closed", &p.LimitsNormallyClosed, func() {
-		v.saveProfile()
-		v.sendLimitInvert()
-	})
 	fs.form.SetVisibleFunc("heat_up", func() bool { return p.Wire == machine.WireManual })
 }
 
@@ -223,11 +238,11 @@ func (v *setupView) profileRows(style *ui.Style) []layout.FlexChild {
 		{"rate", i18n.T("Max. speed (mm/min)")},
 		{"acceleration", i18n.T("Acceleration (mm/s²)")},
 		{"invert", i18n.T("Reverse direction")},
-		{"limit", i18n.T("Limit switch")},
+		{"limit_input", i18n.T("Limit switch input")},
+		{"normally_closed", i18n.T("Normally closed switch")},
 	} {
 		children = append(children, v.axisRow(style, row.label, v.axisCells[row.key]))
 	}
-	children = append(children, v.fields.rows(style, "limits_nc")...)
 	children = append(children, spacer(8))
 	children = append(children, v.fields.rows(style, "portal_distance", "wire", "heat_up")...)
 	return children
@@ -296,15 +311,16 @@ func (v *setupView) axisRow(style *ui.Style, label string, cells *[4]field) layo
 	})
 }
 
-// sendLimitInvert writes $5 at once while connected, so the live display
-// of the limit switches follows the setting.
-func (v *setupView) sendLimitInvert() {
+// limitsChanged saves the profile and, while connected, writes the limit
+// switch settings at once, so the live display of the switches follows.
+func (v *setupView) limitsChanged() {
+	v.saveProfile()
 	if !v.canMove() {
 		return
 	}
-	conn, value := v.conn, machine.LimitInvert(v.profile.LimitsNormallyClosed)
+	conn, settings := v.conn, v.profile.LimitSettings()
 	go func() {
-		if _, err := conn.Apply(map[int]string{5: value}); err != nil {
+		if _, err := conn.Apply(settings); err != nil {
 			v.actions <- func() { v.setStatus(motionProblem(err)) }
 			v.invalidate()
 		}

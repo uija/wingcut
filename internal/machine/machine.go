@@ -11,6 +11,10 @@ import (
 // (horizontal/vertical), U/V on the right one.
 const AxisNames = "XYUV"
 
+// LimitInputs names the RAMPS endstop connectors an axis can read, in the
+// numbering of the WingCut firmware ($40+); 0 is none.
+var LimitInputs = []string{"none", "X-min", "X-max", "Y-min", "Y-max", "Z-min", "Z-max", "D42", "D40"}
+
 // Axis holds the settings of one axis.
 type Axis struct {
 	// Travel is the usable length in mm.
@@ -19,8 +23,11 @@ type Axis struct {
 	StepsPerMM float64 `json:"steps_per_mm"`
 	// Invert reverses the direction of travel.
 	Invert bool `json:"invert"`
-	// LimitSwitch tells whether the axis has a limit switch.
-	LimitSwitch bool `json:"limit_switch"`
+	// LimitInput is the endstop connector of the axis' limit switch, an
+	// index into LimitInputs; 0 means the axis has none.
+	LimitInput int `json:"limit_input"`
+	// NormallyClosed means the limit switch opens when pressed.
+	NormallyClosed bool `json:"normally_closed"`
 	// MaxRate is the highest speed in mm/min.
 	MaxRate float64 `json:"max_rate"`
 	// Acceleration is in mm/s².
@@ -51,9 +58,6 @@ type Profile struct {
 	Wire           Wire    `json:"wire"`
 	// HeatUp is the time in s the wire needs after switching on by hand.
 	HeatUp float64 `json:"heat_up"`
-	// LimitsNormallyClosed means the limit switches open when pressed. GRBL
-	// inverts all limit inputs together ($5).
-	LimitsNormallyClosed bool `json:"limits_normally_closed"`
 
 	id string // file name without extension, fixed when first saved
 }
@@ -63,6 +67,10 @@ type Profile struct {
 func (p *Profile) ID() string {
 	return p.id
 }
+
+// defaultLimitInputs are the connectors the WingCut firmware assumes: the
+// left tower's switches on X-min/X-max, the right tower's on Z-min/Z-max.
+var defaultLimitInputs = [4]int{1, 2, 5, 6}
 
 // New returns a profile with starting values: GT2 belt on a 20 tooth
 // pulley, 200 step motors at 1/16 microstepping.
@@ -75,16 +83,17 @@ func New(name string) *Profile {
 		if i%2 == 1 { // vertical
 			p.Axes[i].Travel = 300
 		}
+		p.Axes[i].LimitInput = defaultLimitInputs[i]
 	}
 	return p
 }
 
 // MotionSettings are the GRBL settings the profile defines for moving the
 // axes: steps/mm ($100+), max rate ($110+), acceleration ($120+), travel
-// ($130+), the direction invert mask ($3), soft limits off ($20),
-// motors kept powered ($1) and hard limits ($21).
+// ($130+), the direction invert mask ($3), soft limits off ($20), motors
+// kept powered ($1) and the limit switches (see LimitSettings).
 func (p *Profile) MotionSettings() map[int]string {
-	settings := map[int]string{}
+	settings := p.LimitSettings()
 	invert := 0
 	for i, a := range p.Axes {
 		settings[100+i] = number(a.StepsPerMM)
@@ -103,27 +112,30 @@ func (p *Profile) MotionSettings() map[int]string {
 	// Keep the motors powered after a move ($1=255): the wire must hold its
 	// position, and GRBL would otherwise switch the drivers off after 25 ms.
 	settings[1] = "255"
-	// Hard limits ($21) stop the machine at a limit switch; on as soon as
-	// one axis has one.
-	settings[5] = LimitInvert(p.LimitsNormallyClosed)
-	settings[21] = "0"
-	for _, a := range p.Axes {
-		if a.LimitSwitch {
+	return settings
+}
+
+// LimitSettings are the limit switch settings of the WingCut firmware: the
+// connector per axis ($40+), the normally closed axes ($44), the global
+// inversion off ($5) and hard limits ($21), on as soon as one axis has a
+// switch.
+func (p *Profile) LimitSettings() map[int]string {
+	settings := map[int]string{5: "0", 21: "0"}
+	closed := 0
+	for i, a := range p.Axes {
+		settings[40+i] = strconv.Itoa(a.LimitInput)
+		if a.NormallyClosed {
+			closed |= 1 << i
+		}
+		if a.LimitInput != 0 {
 			settings[21] = "1"
 		}
 	}
+	settings[44] = strconv.Itoa(closed)
 	return settings
 }
 
 // number formats like GRBL reports settings, with three decimals.
 func number(v float64) string {
 	return fmt.Sprintf("%.3f", v)
-}
-
-// LimitInvert is the value of $5 for normally closed switches or not.
-func LimitInvert(normallyClosed bool) string {
-	if normallyClosed {
-		return "1"
-	}
-	return "0"
 }
