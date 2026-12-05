@@ -1,0 +1,99 @@
+package view
+
+import (
+	"math"
+	"testing"
+
+	"github.com/uija/wingcut/internal/airfoil"
+	"github.com/uija/wingcut/internal/airfoil/library"
+	"github.com/uija/wingcut/internal/ui"
+	"github.com/uija/wingcut/internal/wing"
+)
+
+func testShapes(t *testing.T) []wing.SectionShape {
+	t.Helper()
+	lib, err := library.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := wing.New()
+	w.Sections = append(w.Sections, wing.Section{Span: 200, End: wing.Rib{Airfoil: "NACA 2412", Chord: 100}, TwistPivot: 25, Dihedral: 8})
+	w.Sections[0].Cutouts = []wing.Cutout{{Shape: wing.Round, Position: 30, PositionUnit: wing.Percent, Diameter: 6, Placement: wing.Center}}
+	shapes, err := w.Shape(lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shapes
+}
+
+func TestPlanformMirrorsHalves(t *testing.T) {
+	shapes := testShapes(t)
+	style := &ui.Style{}
+	single := planformView(style, shapes, false, 0)
+	both := planformView(style, shapes, true, 0)
+	// Two sections, one cutout line in the first.
+	if len(single.Contours) != 3 || len(both.Contours) != 6 {
+		t.Fatalf("%d / %d contours", len(single.Contours), len(both.Contours))
+	}
+	outline := single.Contours[0].Points
+	if outline[0].X != 0 || outline[1].X != 500 || outline[0].Y != 0 || outline[3].Y != -200 {
+		t.Fatalf("root section outline %v", outline)
+	}
+}
+
+func TestRibViewShowsBothRibsWithCutouts(t *testing.T) {
+	shapes := testShapes(t)
+	view := ribView(&ui.Style{}, shapes, 0)
+	if len(view.Contours) != 4 {
+		t.Fatalf("%d contours", len(view.Contours))
+	}
+	if root := ribView(&ui.Style{}, shapes, rootSelected); len(root.Contours) != 2 {
+		t.Fatalf("root view has %d contours", len(root.Contours))
+	}
+	second := ribView(&ui.Style{}, shapes, 1)
+	minX := math.Inf(1)
+	for _, p := range second.Contours[0].Points {
+		minX = min(minX, p.X)
+	}
+	if math.Abs(minX) > 1e-9 {
+		t.Fatalf("start rib not moved to the section's origin: %v", minX)
+	}
+}
+
+func TestRibPointTiltsWithDihedral(t *testing.T) {
+	p := ribPoint3(airfoil.Point{X: 10, Y: 5}, wing.Point3{Y: 100, Z: 20}, 90-1e-9, 1)
+	if math.Abs(p.Y-95) > 1e-6 || math.Abs(p.Z-20) > 1e-6 || p.X != 10 {
+		t.Fatalf("%+v", p)
+	}
+	mirrored := ribPoint3(airfoil.Point{X: 10, Y: 5}, wing.Point3{Y: 100}, 0, -1)
+	if mirrored.Y != -100 || mirrored.Z != 5 {
+		t.Fatalf("%+v", mirrored)
+	}
+}
+
+func TestWireframeHasRibsAndSpanLines(t *testing.T) {
+	shapes := testShapes(t)
+	view := wireframeView(&ui.Style{}, shapes, true, 0)
+	perSection := 2 + 2*len(stationFractions) + 1
+	if len(view.Contours) != 2*len(shapes)*perSection {
+		t.Fatalf("%d contours", len(view.Contours))
+	}
+}
+
+func TestStationsMatchAcrossAirfoils(t *testing.T) {
+	shapes := testShapes(t)
+	// Clark Y and NACA 2412 have different point counts.
+	start, end := stations(shapes[1].Start.Outline), stations(shapes[1].End.Outline)
+	if len(start) != len(end) {
+		t.Fatal("different station counts")
+	}
+	le := len(stationFractions)
+	for _, s := range [][]airfoil.Point{start, end} {
+		if s[le].X > s[le-1].X || s[le].X > s[le+1].X {
+			t.Fatalf("leading edge station is not the front-most point: %v", s)
+		}
+		if s[0].X < s[1].X {
+			t.Fatalf("first station is not at the trailing edge: %v", s)
+		}
+	}
+}

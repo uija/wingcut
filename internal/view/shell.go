@@ -1,6 +1,7 @@
 package view
 
 import (
+	"image"
 	"log"
 	"path/filepath"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/uija/wingcut/internal/ui"
 	"github.com/uija/wingcut/internal/ui/menu"
 )
+
+const sidebarWidth = unit.Dp(130)
 
 // area is one main section of the application, selectable in the sidebar.
 type area struct {
@@ -197,7 +200,8 @@ func (s *Shell) update(gtx layout.Context) {
 }
 
 func (s *Shell) layoutSidebar(gtx layout.Context) layout.Dimensions {
-	gtx.Constraints.Min.Y = gtx.Constraints.Max.Y
+	gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(sidebarWidth), gtx.Constraints.Max.Y))
+	ui.Fill(gtx, s.style.Palette.Panel)
 	children := make([]layout.FlexChild, 0, len(s.areas)+1)
 	children = append(children, layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout))
 	for _, a := range s.areas {
@@ -217,9 +221,8 @@ func (s *Shell) layoutSidebar(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Bottom: unit.Dp(4)}.Layout(gtx, link.Layout)
 		}))
 	}
-	return ui.ColoredRow(gtx, s.style.Palette.Panel, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	})
+	layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
 func (s *Shell) layoutMain(gtx layout.Context) layout.Dimensions {

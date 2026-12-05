@@ -51,6 +51,7 @@ type designView struct {
 	rebuild      bool
 
 	problems []string
+	preview  preview
 
 	// actions run on the UI goroutine after a background dialog finished.
 	actions chan func()
@@ -99,6 +100,7 @@ func (d *designView) changed() {
 
 func (d *designView) validate() {
 	d.problems = nil
+	defer d.updatePreview()
 	err := d.wing.Validate()
 	if err == nil {
 		return
@@ -121,6 +123,14 @@ func (d *designView) validate() {
 		}
 		d.problems = append(d.problems, text)
 	}
+}
+
+func (d *designView) updatePreview() {
+	if d.library == nil {
+		d.preview.set(nil, errors.New("no airfoil library"))
+		return
+	}
+	d.preview.set(d.wing.Shape(d.library))
 }
 
 // translateArgs translates nested messages such as the reason inside a
@@ -319,6 +329,7 @@ func (d *designView) Update(gtx layout.Context) {
 		}
 	}
 	d.editor.update(gtx)
+	d.preview.update(gtx)
 	if d.rebuild {
 		d.buildEditor()
 	}
@@ -338,7 +349,15 @@ func (d *designView) Layout(style *ui.Style, gtx layout.Context) layout.Dimensio
 					return ui.ColoredRow(gtx, style.Palette.Panel, d.layoutSections)
 				}),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
-				layout.Flexed(1, d.layoutEditor),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(560)))
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return d.layoutEditor(gtx)
+				}),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return d.preview.layout(style, gtx, d.wing, d.selected)
+				}),
 			)
 		}),
 	)

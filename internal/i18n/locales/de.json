@@ -143,6 +143,13 @@
     "Opened %s.": "%s geöffnet.",
     "Saved %s.": "%s gespeichert.",
     "Unable to open %s: %v": "%s konnte nicht geöffnet werden: %v",
-    "Unable to save %s: %v": "%s konnte nicht gespeichert werden: %v"
+    "Unable to save %s: %v": "%s konnte nicht gespeichert werden: %v",
+    "Ribs": "Rippen",
+    "Planform": "Grundriss",
+    "3D": "3D",
+    "Root rib": "Wurzelrippe",
+    "Start rib": "Anfangsrippe",
+    "End rib": "Endrippe",
+    "The preview appears once the surface has no problems.": "Die Vorschau erscheint, sobald die Fläche keine Probleme mehr hat."
   }
 }
