@@ -13,6 +13,7 @@ type Palette struct {
 	Shadow     color.NRGBA `json:"shadow" label:"Overlay shadow"`
 	Accent     color.NRGBA `json:"accent" label:"Accent"`
 	Border     color.NRGBA `json:"border" label:"Borders"`
+	Cutout     color.NRGBA `json:"cutout" label:"Cutouts in drawings"`
 
 	Headline        color.NRGBA `json:"headline" label:"Headlines"`
 	HeadlineBG      color.NRGBA `json:"headline_bg" label:"Headline Background"`

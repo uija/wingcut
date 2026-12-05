@@ -1,6 +1,7 @@
 package view
 
 import (
+	"gioui.org/f32"
 	"image/color"
 	"math"
 	"slices"
@@ -28,6 +29,9 @@ type preview struct {
 	mode       previewMode
 	clicks     [3]widget.Clickable
 	navigation [3]*plot.Navigation
+	// sectionOnly limits the 3D view to the selected section.
+	sectionOnly bool
+	scope       [2]widget.Clickable
 
 	shapes []wing.SectionShape
 	err    error
@@ -54,6 +58,14 @@ func (p *preview) update(gtx layout.Context) {
 			p.mode = previewMode(i)
 		}
 	}
+	for i := range p.scope {
+		if p.scope[i].Clicked(gtx) && p.sectionOnly != (i == 1) {
+			p.sectionOnly = i == 1
+			// The fitted area changes; keep the angles, refit the rest.
+			nav := p.nav(preview3D)
+			nav.Zoom, nav.Pan = 1, f32.Point{}
+		}
+	}
 	p.nav(p.mode).Update(gtx)
 }
 
@@ -77,6 +89,29 @@ func (p *preview) layout(style *ui.Style, gtx layout.Context, w *wing.Wing, sele
 			}
 			return layout.Flex{}.Layout(gtx, children...)
 		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if p.mode != preview3D {
+				return layout.Dimensions{}
+			}
+			labels := []string{i18n.T("Whole surface"), i18n.T("Section")}
+			children := make([]layout.FlexChild, 0, len(labels))
+			for i, label := range labels {
+				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					link := ui.Link(style, &p.scope[i], label)
+					link.Size = 13
+					if p.sectionOnly == (i == 1) {
+						link.TextColor = style.Palette.Accent
+					} else {
+						link.TextColor = style.Palette.Muted
+					}
+					link.Padding[ui.PADDING_RIGHT] = 12
+					return link.Layout(gtx)
+				}))
+			}
+			return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{}.Layout(gtx, children...)
+			})
+		}),
 		spacer(6),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = gtx.Constraints.Max
@@ -91,7 +126,13 @@ func (p *preview) layout(style *ui.Style, gtx layout.Context, w *wing.Wing, sele
 					view = planformView(style, p.shapes, w.Mirrored, selected)
 				case preview3D:
 					nav := p.nav(preview3D)
-					view = wireframeView(style, p.shapes, w.Mirrored, selected, newCamera(nav.Azimuth, nav.Elevation))
+					shapes, mirrored, sel := p.shapes, w.Mirrored, selected
+					if p.sectionOnly {
+						// The root rib is the start of the first section.
+						i := max(selected, 0)
+						shapes, mirrored, sel = p.shapes[i:i+1], false, 0
+					}
+					view = wireframeView(style, shapes, mirrored, sel, newCamera(nav.Azimuth, nav.Elevation))
 				default:
 					view = ribView(style, p.shapes, selected)
 				}
@@ -137,10 +178,10 @@ func shifted(points []airfoil.Point, dx float64) []airfoil.Point {
 }
 
 // ribContours draws a rib and its cutouts, moved by dx along the chord.
-func ribContours(r wing.RibShape, dx float64, c color.NRGBA, width unit.Dp) []plot.Contour {
+func ribContours(r wing.RibShape, dx float64, c, cutoutColor color.NRGBA, width unit.Dp) []plot.Contour {
 	contours := []plot.Contour{{Points: shifted(r.Outline, dx), Color: c, Width: width, Closed: true}}
 	for _, cutout := range r.Cutouts {
-		contours = append(contours, plot.Contour{Points: shifted(cutout, dx), Color: c, Width: width, Closed: true})
+		contours = append(contours, plot.Contour{Points: shifted(cutout, dx), Color: cutoutColor, Width: width, Closed: true})
 	}
 	return contours
 }
@@ -150,13 +191,13 @@ func ribContours(r wing.RibShape, dx float64, c color.NRGBA, width unit.Dp) []pl
 func ribView(style *ui.Style, shapes []wing.SectionShape, selected int) plot.View {
 	if selected == rootSelected {
 		root := shapes[0].Start
-		return plot.View{Contours: ribContours(root, root.LeadingEdge, style.Palette.Accent, 1.5)}
+		return plot.View{Contours: ribContours(root, root.LeadingEdge, style.Palette.Accent, style.Palette.Cutout, 1.5)}
 	}
 	s := shapes[selected]
 	dx := s.Start.LeadingEdge
 	var contours []plot.Contour
-	contours = append(contours, ribContours(s.Start, dx, faded(style.Palette.Muted, 200), 1.2)...)
-	contours = append(contours, ribContours(s.End, dx, style.Palette.Accent, 1.5)...)
+	contours = append(contours, ribContours(s.Start, dx, faded(style.Palette.Muted, 200), faded(style.Palette.Cutout, 140), 1.2)...)
+	contours = append(contours, ribContours(s.End, dx, style.Palette.Accent, style.Palette.Cutout, 1.5)...)
 	return plot.View{Contours: contours}
 }
 
@@ -171,8 +212,9 @@ func planformView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, se
 	for _, side := range sides {
 		for i, s := range shapes {
 			c, width := faded(style.Palette.Text, 170), unit.Dp(1.2)
+			cut := faded(style.Palette.Cutout, 150)
 			if i == selected {
-				c, width = style.Palette.Accent, 2
+				c, width, cut = style.Palette.Accent, 2, style.Palette.Cutout
 			}
 			y0, y1 := side*s.StartPosition.Y, side*s.EndPosition.Y
 			outline := []airfoil.Point{
@@ -187,7 +229,7 @@ func planformView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, se
 				end := centerOf(s.End.Cutouts[j])
 				contours = append(contours, plot.Contour{
 					Points: []airfoil.Point{{X: y0, Y: -start.X}, {X: y1, Y: -end.X}},
-					Color:  faded(style.Palette.Muted, 200),
+					Color:  cut,
 					Width:  1,
 				})
 			}
@@ -253,8 +295,9 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 	for _, side := range sides {
 		for i, s := range shapes {
 			c, width := faded(style.Palette.Text, 170), unit.Dp(1)
+			cut := faded(style.Palette.Cutout, 150)
 			if i == selected {
-				c, width = style.Palette.Accent, 1.5
+				c, width, cut = style.Palette.Accent, 1.5, style.Palette.Cutout
 			}
 			start := rib(s.Start, s.StartPosition, s.Dihedral, side)
 			end := rib(s.End, s.EndPosition, s.Dihedral, side)
@@ -282,14 +325,14 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 				a := project(s.Start.Cutouts[k], s.StartPosition, s.Dihedral, side)
 				b := project(s.End.Cutouts[k], s.EndPosition, s.Dihedral, side)
 				contours = append(contours,
-					plot.Contour{Points: a, Color: c, Width: width, Closed: true},
-					plot.Contour{Points: b, Color: c, Width: width, Closed: true},
+					plot.Contour{Points: a, Color: cut, Width: width, Closed: true},
+					plot.Contour{Points: b, Color: cut, Width: width, Closed: true},
 				)
 				if len(a) != len(b) {
 					continue
 				}
 				for _, j := range corners(s.Start.Cutouts[k]) {
-					contours = append(contours, plot.Contour{Points: []airfoil.Point{a[j], b[j]}, Color: c, Width: width})
+					contours = append(contours, plot.Contour{Points: []airfoil.Point{a[j], b[j]}, Color: cut, Width: width})
 				}
 			}
 		}

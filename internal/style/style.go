@@ -20,6 +20,7 @@ var Style = ui.Style{
 		Shadow:     color.NRGBA{A: 190},
 		Accent:     color.NRGBA{R: 190, G: 155, B: 74, A: 255},
 		Border:     color.NRGBA{R: 200, G: 200, B: 200, A: 255},
+		Cutout:     color.NRGBA{R: 96, G: 176, B: 222, A: 255},
 
 		Headline:        color.NRGBA{R: 0x91, G: 0xAE, B: 0xC4, A: 0xFF},
 		HeadlineBG:      color.NRGBA{R: 60, G: 60, B: 70, A: 255},

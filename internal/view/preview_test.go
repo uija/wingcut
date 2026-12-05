@@ -1,6 +1,8 @@
 package view
 
 import (
+	"gioui.org/layout"
+	"gioui.org/op"
 	"math"
 	"slices"
 	"testing"
@@ -120,5 +122,23 @@ func TestSphereExtentDoesNotDependOnAngle(t *testing.T) {
 	b := sphereExtent(shapes, true, newCamera(70, -40))
 	if math.Abs(size(a)-size(b)) > 1e-9 {
 		t.Fatalf("extent changes with the angle: %v / %v", size(a), size(b))
+	}
+}
+
+func TestScopeSwitchRefitsView(t *testing.T) {
+	var p preview
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops}
+	nav := p.nav(preview3D)
+	nav.Zoom, nav.Azimuth = 3, 40
+	p.scope[1].Click()
+	p.update(gtx)
+	if !p.sectionOnly || nav.Zoom != 1 || nav.Azimuth != 40 {
+		t.Fatalf("section only %v, zoom %v, azimuth %v", p.sectionOnly, nav.Zoom, nav.Azimuth)
+	}
+	p.scope[0].Click()
+	p.update(gtx)
+	if p.sectionOnly {
+		t.Fatal("still section only")
 	}
 }

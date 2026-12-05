@@ -152,6 +152,8 @@
     "End rib": "Endrippe",
     "The preview appears once the surface has no problems.": "Die Vorschau erscheint, sobald die Fläche keine Probleme mehr hat.",
     "Wheel: zoom · drag: move · double click: reset": "Mausrad: zoomen · ziehen: verschieben · Doppelklick: zurücksetzen",
-    "Wheel: zoom · drag: turn · right drag or Shift: move · double click: reset": "Mausrad: zoomen · ziehen: drehen · rechts ziehen oder Shift: verschieben · Doppelklick: zurücksetzen"
+    "Wheel: zoom · drag: turn · right drag or Shift: move · double click: reset": "Mausrad: zoomen · ziehen: drehen · rechts ziehen oder Shift: verschieben · Doppelklick: zurücksetzen",
+    "Whole surface": "Ganze Fläche",
+    "Section": "Abschnitt"
   }
 }

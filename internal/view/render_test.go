@@ -88,8 +88,14 @@ func TestRenderShell(t *testing.T) {
 	shell.design.validate()
 	turned := shell.design.preview.nav(preview3D)
 	turned.Azimuth, turned.Elevation = 30, 35
-	for _, mode := range []previewMode{previewRibs, previewPlanform, preview3D} {
+	type shot struct {
+		mode        previewMode
+		sectionOnly bool
+	}
+	for _, sh := range []shot{{previewRibs, false}, {previewPlanform, false}, {preview3D, false}, {preview3D, true}} {
+		mode := sh.mode
 		shell.design.preview.mode = mode
+		shell.design.preview.sectionOnly = sh.sectionOnly
 		size := image.Pt(1280, 800)
 		win, err := headless.NewWindow(size.X, size.Y)
 		if err != nil {
@@ -109,7 +115,7 @@ func TestRenderShell(t *testing.T) {
 		if err := win.Screenshot(img); err != nil {
 			t.Fatal(err)
 		}
-		f, err := os.Create(filepath.Join(out, fmt.Sprintf("shell-%d.png", mode)))
+		f, err := os.Create(filepath.Join(out, fmt.Sprintf("shell-%d%s.png", mode, map[bool]string{true: "-section"}[shell.design.preview.sectionOnly])))
 		if err != nil {
 			t.Fatal(err)
 		}
