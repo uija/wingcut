@@ -154,6 +154,20 @@
     "Wheel: zoom · drag: move · double click: reset": "Mausrad: zoomen · ziehen: verschieben · Doppelklick: zurücksetzen",
     "Wheel: zoom · drag: turn · right drag or Shift: move · double click: reset": "Mausrad: zoomen · ziehen: drehen · rechts ziehen oder Shift: verschieben · Doppelklick: zurücksetzen",
     "Whole surface": "Ganze Fläche",
-    "Section": "Abschnitt"
+    "Section": "Abschnitt",
+    "the airfoil blend at the start is invalid": "die Profilmischung am Anfang ist ungültig",
+    "the airfoil blend at the end is invalid": "die Profilmischung am Ende ist ungültig",
+    "Split at": "Teilen bei",
+    "mm from the start of the section": "mm vom Anfang des Abschnitts",
+    "The split position must be inside the section.": "Die Teilungsstelle muss innerhalb des Abschnitts liegen.",
+    "Unable to split the section: %v": "Abschnitt konnte nicht geteilt werden: %v",
+    "Section %d split at %s mm.": "Abschnitt %d bei %s mm geteilt.",
+    "Joiners stay in the first part.": "Steckungen bleiben im ersten Teil.",
+    "Split": "Teilen",
+    "Divides the section in two without changing the surface, e.g. to give one part a joiner.": "Teilt den Abschnitt in zwei, ohne die Fläche zu verändern, z. B. um einem Teil eine Steckung zu geben.",
+    "Split section": "Abschnitt teilen",
+    "Blend: %s": "Mischung: %s",
+    "from splitting, keeps the surface unchanged": "aus dem Teilen, hält die Fläche unverändert",
+    "Use a single airfoil": "Einzelnes Profil verwenden"
   }
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"path/filepath"
 	"strings"
 
@@ -44,11 +45,14 @@ type designView struct {
 	addSection   widget.Clickable
 	removeSecion widget.Clickable
 
-	editor       *fieldSet
-	editorList   widget.List
-	addCutout    widget.Clickable
-	removeCutout []widget.Clickable
-	rebuild      bool
+	editor        *fieldSet
+	editorList    widget.List
+	splitAt       float64
+	split         widget.Clickable
+	singleAirfoil widget.Clickable
+	addCutout     widget.Clickable
+	removeCutout  []widget.Clickable
+	rebuild       bool
 
 	problems []string
 	preview  preview
@@ -187,8 +191,21 @@ func (d *designView) ribFields(fs *fieldSet, r *wing.Rib) {
 		r.Airfoil = v
 		d.changed()
 	})
+	// A blended rib from splitting shows its mix instead; the button turns
+	// it into its main airfoil, which the user can then change.
+	fs.form.AddButton("single_airfoil", &d.singleAirfoil, func() {
+		if !r.Mixed() {
+			return
+		}
+		r.Airfoil, r.Thickness, r.Mix = r.Mix[0].Airfoil, r.Mix[0].Thickness, nil
+		d.rebuild = true
+		d.changed()
+	})
 	fs.number("chord", "Chord", "mm", &r.Chord, d.changed)
 	fs.number("thickness", "Thickness", i18n.T("% of the chord, 0 = as designed"), &r.Thickness, d.changed)
+	fs.form.SetVisibleFunc("airfoil", func() bool { return !r.Mixed() })
+	fs.form.SetVisibleFunc("thickness", func() bool { return !r.Mixed() })
+	fs.form.SetVisibleFunc("single_airfoil", r.Mixed)
 }
 
 // buildEditor creates the fields for the selected entry. It runs again
@@ -210,6 +227,9 @@ func (d *designView) buildEditor() {
 	fs.number("twist", "Twist", i18n.T("°, end relative to start, nose up positive"), &s.Twist, d.changed)
 	fs.number("pivot", "Twist pivot", i18n.T("% of the chord"), &s.TwistPivot, d.changed)
 	fs.number("dihedral", "Dihedral", i18n.T("°, against the horizontal"), &s.Dihedral, d.changed)
+	d.splitAt = math.Round(s.Span / 2)
+	fs.number("split_at", "Split at", i18n.T("mm from the start of the section"), &d.splitAt, func() {})
+	fs.form.AddButton("split", &d.split, d.splitSection)
 
 	d.removeCutout = make([]widget.Clickable, len(s.Cutouts))
 	for i := range s.Cutouts {
@@ -290,6 +310,30 @@ func (d *designView) appendSection() {
 		Dihedral:   last.Dihedral,
 	})
 	d.selected = len(d.wing.Sections) - 1
+	d.rebuild = true
+	d.changed()
+}
+
+// splitSection divides the selected section at splitAt without changing
+// the surface.
+func (d *designView) splitSection() {
+	if d.selected == rootSelected || d.library == nil {
+		return
+	}
+	dropped, err := d.wing.Split(d.selected, d.splitAt, d.library)
+	switch {
+	case errors.Is(err, wing.ErrSplitPosition):
+		d.setStatus(i18n.T("The split position must be inside the section."))
+		return
+	case err != nil:
+		d.setStatus(i18n.Tf("Unable to split the section: %v", err))
+		return
+	}
+	status := i18n.Tf("Section %d split at %s mm.", d.selected+1, formatNumber(d.splitAt))
+	if dropped > 0 {
+		status += " " + i18n.T("Joiners stay in the first part.")
+	}
+	d.setStatus(status)
 	d.rebuild = true
 	d.changed()
 }
@@ -441,11 +485,11 @@ func (d *designView) layoutSectionEntry(gtx layout.Context, i int) layout.Dimens
 	selected := i-1 == d.selected
 	title, detail := i18n.T("Root"), ""
 	if i == 0 {
-		detail = i18n.Tf("%s · %s mm", d.wing.Root.Airfoil, formatNumber(d.wing.Root.Chord))
+		detail = i18n.Tf("%s · %s mm", d.wing.Root.AirfoilLabel(), formatNumber(d.wing.Root.Chord))
 	} else {
 		s := d.wing.Sections[i-1]
 		title = i18n.Tf("Section %d", i)
-		detail = i18n.Tf("%s mm · %s · %s mm", formatNumber(s.Span), s.End.Airfoil, formatNumber(s.End.Chord))
+		detail = i18n.Tf("%s mm · %s · %s mm", formatNumber(s.Span), s.End.AirfoilLabel(), formatNumber(s.End.Chord))
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		pointer.CursorPointer.Add(gtx.Ops)
@@ -481,12 +525,21 @@ func (d *designView) layoutEditor(gtx layout.Context) layout.Dimensions {
 		)
 		children = append(children, d.editor.rows(style, "airfoil", "chord", "thickness")...)
 	} else {
+		section := d.wing.Sections[d.selected]
 		children = append(children,
 			layout.Rigid(ui.HeaderLabel(style, i18n.Tf("Section %d", d.selected+1)).Layout),
 			layout.Rigid(mutedLabel(style, i18n.T("The start of this section is the end of the previous one."))),
 			spacer(8),
 		)
-		children = append(children, d.editor.rows(style, "span", "airfoil", "chord", "thickness", "sweep", "twist", "pivot", "dihedral")...)
+		children = append(children, d.editor.rows(style, "span", "airfoil")...)
+		if section.End.Mixed() {
+			children = append(children, d.mixRow(section.End))
+		}
+		children = append(children, d.editor.rows(style, "chord", "thickness", "sweep", "twist", "pivot", "dihedral")...)
+		children = append(children, spacer(12), layout.Rigid(ui.HeaderLabel(style, i18n.T("Split")).Layout),
+			layout.Rigid(mutedLabel(style, i18n.T("Divides the section in two without changing the surface, e.g. to give one part a joiner."))))
+		children = append(children, d.editor.rows(style, "split_at")...)
+		children = append(children, layout.Rigid(ui.IconLink(style, &d.split, ui.Add, i18n.T("Split section")).Layout))
 		children = append(children, spacer(12), layout.Rigid(ui.HeaderLabel(style, i18n.T("Cutouts")).Layout))
 		for i := range d.wing.Sections[d.selected].Cutouts {
 			children = append(children, d.layoutCutout(i)...)
@@ -503,6 +556,29 @@ func (d *designView) layoutEditor(gtx layout.Context) layout.Dimensions {
 	list := material.List(style.Theme, &d.editorList)
 	return list.Layout(gtx, len(children), func(gtx layout.Context, i int) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children[i])
+	})
+}
+
+// mixRow shows the airfoil blend of a rib created by splitting.
+func (d *designView) mixRow(r wing.Rib) layout.FlexChild {
+	style := d.style
+	return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Dp(fieldLabelWidth)
+					gtx.Constraints.Max.X = gtx.Constraints.Min.X
+					return ui.Label(style, i18n.T("Airfoil")).Layout(gtx)
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(ui.Label(style, i18n.Tf("Blend: %s", r.AirfoilLabel())).Layout),
+						layout.Rigid(mutedLabel(style, i18n.T("from splitting, keeps the surface unchanged"))),
+						layout.Rigid(ui.IconLink(style, &d.singleAirfoil, ui.Close, i18n.T("Use a single airfoil")).Layout),
+					)
+				}),
+			)
+		})
 	})
 }
 

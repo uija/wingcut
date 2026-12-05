@@ -63,16 +63,14 @@ func (w *Wing) Shape(src AirfoilSource) ([]SectionShape, error) {
 	position := Point3{}
 	for i, s := range w.Sections {
 		start, end := w.Start(i), s.End
-		startAirfoil, err := load(start.Airfoil)
+		startShaped, err := ribAirfoil(start, load)
 		if err != nil {
 			return nil, err
 		}
-		endAirfoil, err := load(end.Airfoil)
+		endShaped, err := ribAirfoil(end, load)
 		if err != nil {
 			return nil, err
 		}
-		startShaped := shapeAirfoil(startAirfoil, start)
-		endShaped := shapeAirfoil(endAirfoil, end)
 
 		endLeadingEdge := leadingEdge + s.Sweep
 		endTwist := twist + s.Twist
@@ -95,10 +93,32 @@ func (w *Wing) Shape(src AirfoilSource) ([]SectionShape, error) {
 	return shapes, nil
 }
 
-// shapeAirfoil applies the thickness of r; the result is still normalized.
-func shapeAirfoil(a *airfoil.Airfoil, r Rib) *airfoil.Airfoil {
-	if r.Thickness > 0 {
-		return a.WithThickness(r.Thickness / 100)
+// ribAirfoil returns the normalized airfoil of r with its thickness, or
+// the blend of its mix.
+func ribAirfoil(r Rib, load func(string) (*airfoil.Airfoil, error)) (*airfoil.Airfoil, error) {
+	if !r.Mixed() {
+		a, err := load(r.Airfoil)
+		if err != nil {
+			return nil, err
+		}
+		return withThickness(a, r.Thickness), nil
+	}
+	parts := make([]*airfoil.Airfoil, len(r.Mix))
+	weights := make([]float64, len(r.Mix))
+	for i, p := range r.Mix {
+		a, err := load(p.Airfoil)
+		if err != nil {
+			return nil, err
+		}
+		parts[i], weights[i] = withThickness(a, p.Thickness), p.Weight
+	}
+	return airfoil.Blend(r.AirfoilLabel(), parts, weights), nil
+}
+
+// withThickness applies a thickness in % of the chord; zero keeps a.
+func withThickness(a *airfoil.Airfoil, thickness float64) *airfoil.Airfoil {
+	if thickness > 0 {
+		return a.WithThickness(thickness / 100)
 	}
 	return a
 }

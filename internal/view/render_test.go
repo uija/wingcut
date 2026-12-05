@@ -84,6 +84,11 @@ func TestRenderShell(t *testing.T) {
 		{Shape: wing.Round, Position: 30, PositionUnit: wing.Percent, Diameter: 8, Placement: wing.Center, Joiner: true},
 		{Shape: wing.Rectangular, Position: 35, PositionUnit: wing.Percent, Width: 8, Height: 2, Placement: wing.TopBottom},
 	}
+	// A split between two airfoils shows the blended rib.
+	shell.design.wing.Sections[0].End.Airfoil = "NACA 2412"
+	if _, err := shell.design.wing.Split(0, 200, shell.design.library); err != nil {
+		t.Fatal(err)
+	}
 	shell.design.buildEditor()
 	shell.design.validate()
 	turned := shell.design.preview.nav(preview3D)

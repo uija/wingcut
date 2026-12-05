@@ -3,12 +3,14 @@ package view
 import (
 	"image"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/uija/wingcut/internal/airfoil/library"
 	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/i18n"
 	"github.com/uija/wingcut/internal/ui"
@@ -71,7 +73,7 @@ func TestSectionsCanBeAddedAndRemoved(t *testing.T) {
 	if len(d.wing.Sections) != 2 || d.selected != 1 {
 		t.Fatalf("%d sections, selected %d", len(d.wing.Sections), d.selected)
 	}
-	if d.wing.Sections[1].End != d.wing.Sections[0].End {
+	if !reflect.DeepEqual(d.wing.Sections[1].End, d.wing.Sections[0].End) {
 		t.Fatal("new section does not continue with the previous end rib")
 	}
 	d.buildEditor()
@@ -153,5 +155,48 @@ func TestRemoveButtonKeepsListInSync(t *testing.T) {
 	}
 	if len(d.clicks) != len(d.wing.Sections)+1 {
 		t.Fatalf("%d list entries for %d sections", len(d.clicks), len(d.wing.Sections))
+	}
+}
+
+func TestSplitButtonAndSingleAirfoil(t *testing.T) {
+	d, status := testDesign(t)
+	lib, err := library.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.library = lib
+	d.wing.Sections[0].End.Airfoil = "NACA 2412"
+	d.selected = 0
+	d.buildEditor()
+	findNumber(t, d.editor, "split_at").editor.SetText("200")
+	findNumber(t, d.editor, "split_at").changed()
+
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(1280, 800))}
+	d.Update(gtx)
+	d.split.Click()
+	d.Update(gtx)
+	if len(d.wing.Sections) != 2 {
+		t.Fatalf("%d sections, status %q", len(d.wing.Sections), *status)
+	}
+	middle := d.wing.Sections[0].End
+	if !middle.Mixed() {
+		t.Fatalf("middle rib %+v", middle)
+	}
+	if !d.dirty || len(d.problems) > 0 || len(d.clicks) != 3 {
+		t.Fatalf("dirty %v, problems %v, entries %d", d.dirty, d.problems, len(d.clicks))
+	}
+	if d.editor.form.IsVisible("airfoil") || !d.editor.form.IsVisible("single_airfoil") {
+		t.Fatal("blend not shown instead of the airfoil choice")
+	}
+
+	d.singleAirfoil.Click()
+	d.Update(gtx)
+	middle = d.wing.Sections[0].End
+	if middle.Mixed() || middle.Airfoil == "" {
+		t.Fatalf("still blended: %+v", middle)
+	}
+	if !d.editor.form.IsVisible("airfoil") {
+		t.Fatal("airfoil choice hidden")
 	}
 }

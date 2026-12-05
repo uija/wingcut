@@ -130,3 +130,29 @@ func (a *Airfoil) WithThickness(t float64) *Airfoil {
 	}
 	return result
 }
+
+// BlendPoints is the number of points per surface of a blended airfoil.
+const BlendPoints = 100
+
+// Blend mixes airfoils point by point at the same chord positions: the
+// surface heights are the weighted sums of the parts. Weights should add
+// up to 1. The result uses cosine spacing in Selig order.
+func Blend(name string, parts []*Airfoil, weights []float64) *Airfoil {
+	upper := make([]Point, BlendPoints+1)
+	lower := make([]Point, BlendPoints+1)
+	for i := range upper {
+		x := (1 - math.Cos(math.Pi*float64(i)/BlendPoints)) / 2
+		var yu, yl float64
+		for k, a := range parts {
+			yu += weights[k] * a.UpperAt(x)
+			yl += weights[k] * a.LowerAt(x)
+		}
+		upper[i], lower[i] = Point{X: x, Y: yu}, Point{X: x, Y: yl}
+	}
+	points := make([]Point, 0, 2*BlendPoints+1)
+	for i := BlendPoints; i >= 0; i-- {
+		points = append(points, upper[i])
+	}
+	points = append(points, lower[1:]...)
+	return &Airfoil{Name: name, Points: points}
+}

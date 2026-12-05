@@ -10,7 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"strconv"
+	"strings"
 )
 
 // FileExtension is the extension of saved wing files.
@@ -37,6 +40,35 @@ type Rib struct {
 	// Thickness is the maximum thickness in % of the chord. Zero keeps the
 	// airfoil's own thickness.
 	Thickness float64 `json:"thickness"`
+	// Mix, if set, replaces Airfoil and Thickness: the rib is a blend of
+	// airfoils, as created by splitting a section between two different
+	// airfoils.
+	Mix []MixPart `json:"mix,omitempty"`
+}
+
+// MixPart is one airfoil of a blended rib.
+type MixPart struct {
+	Airfoil   string  `json:"airfoil"`
+	Thickness float64 `json:"thickness"` // as Rib.Thickness
+	Weight    float64 `json:"weight"`    // share of the blend, 0 … 1
+}
+
+// Mixed reports whether the rib is a blend of airfoils.
+func (r Rib) Mixed() bool {
+	return len(r.Mix) > 0
+}
+
+// AirfoilLabel names the rib's airfoil, e.g. "Clark Y" or
+// "60 % Clark Y / 40 % NACA 2412".
+func (r Rib) AirfoilLabel() string {
+	if !r.Mixed() {
+		return r.Airfoil
+	}
+	parts := make([]string, len(r.Mix))
+	for i, p := range r.Mix {
+		parts[i] = fmt.Sprintf("%s %% %s", strconv.FormatFloat(math.Round(p.Weight*1000)/10, 'f', -1, 64), p.Airfoil)
+	}
+	return strings.Join(parts, " / ")
 }
 
 // Section is one straight panel of the surface.
@@ -119,8 +151,20 @@ func validateRib(r Rib, section int, start bool) error {
 		}
 		return &Error{Section: section, Message: atEnd}
 	}
+	if r.Mixed() {
+		sum := 0.0
+		for _, p := range r.Mix {
+			if p.Airfoil == "" || p.Weight <= 0 || p.Thickness < 0 || p.Thickness > 50 {
+				return fail(msg("the airfoil blend at the start is invalid"), msg("the airfoil blend at the end is invalid"))
+			}
+			sum += p.Weight
+		}
+		if math.Abs(sum-1) > 1e-6 {
+			return fail(msg("the airfoil blend at the start is invalid"), msg("the airfoil blend at the end is invalid"))
+		}
+	}
 	switch {
-	case r.Airfoil == "":
+	case r.Airfoil == "" && !r.Mixed():
 		return fail(msg("no airfoil selected at the start"), msg("no airfoil selected at the end"))
 	case r.Chord <= 0:
 		return fail(msg("the chord at the start must be greater than 0"), msg("the chord at the end must be greater than 0"))

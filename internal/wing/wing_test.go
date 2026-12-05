@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/uija/wingcut/internal/airfoil"
@@ -71,7 +72,7 @@ func TestSectionsAreChained(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Start(1) != w.Sections[0].End {
+	if !reflect.DeepEqual(w.Start(1), w.Sections[0].End) {
 		t.Fatal("second section does not start with the end of the first")
 	}
 	if shapes[1].Start.LeadingEdge != shapes[0].End.LeadingEdge || shapes[1].StartPosition != shapes[0].EndPosition {
