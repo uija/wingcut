@@ -199,7 +199,7 @@ func (v *setupView) connected(port string, conn *grbl.Conn, status firmware.Stat
 	}
 	v.conn = conn
 	v.setStatus(i18n.Tf("Connected to %s.", port))
-	v.motion.report = grbl.Report{}
+	v.motion.report, v.motion.wco = grbl.Report{}, [4]float64{}
 	if status == firmware.Current {
 		go v.pollStatus(conn)
 	}

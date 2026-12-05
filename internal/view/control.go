@@ -1,9 +1,12 @@
 package view
 
 import (
+	"strconv"
+
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 	"github.com/uija/wingcut/internal/i18n"
+	"github.com/uija/wingcut/internal/machine"
 	"github.com/uija/wingcut/internal/ui"
 )
 
@@ -18,6 +21,7 @@ func (v *setupView) ControlLayout(style *ui.Style, gtx layout.Context) layout.Di
 	}
 	children = append(children, v.connectionRows(style)...)
 	if v.canMove() {
+		children = append(children, v.positionRows(style)...)
 		children = append(children, spacer(20),
 			layout.Rigid(ui.HeaderLabel(style, i18n.T("Homing")).Layout),
 			layout.Rigid(mutedLabel(style, i18n.T("Moves each axis with a limit switch to its switch and back by the pull-off distance; that point becomes the axis' 0. The machine stays there."))),
@@ -37,4 +41,25 @@ func (v *setupView) ControlLayout(style *ui.Style, gtx layout.Context) layout.Di
 	return list.Layout(gtx, len(children), func(gtx layout.Context, i int) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children[i])
 	})
+}
+
+// position is the axis' position relative to the zero point in mm.
+func (m *motionTest) position(axis int) float64 {
+	return m.report.MPos[axis] - m.wco[axis]
+}
+
+// positionRows show each axis' position relative to the zero point live.
+func (v *setupView) positionRows(style *ui.Style) []layout.FlexChild {
+	if v.motion.report.State == "" {
+		return nil
+	}
+	children := []layout.FlexChild{spacer(20),
+		layout.Rigid(ui.HeaderLabel(style, i18n.T("Position")).Layout),
+		layout.Rigid(mutedLabel(style, i18n.T("Relative to the zero point."))),
+		spacer(4)}
+	for axis := range machine.AxisNames {
+		text := strconv.FormatFloat(v.motion.position(axis), 'f', 2, 64) + " mm"
+		children = append(children, motionRow(style, string(machine.AxisNames[axis]), ui.Label(style, text).Layout))
+	}
+	return children
 }

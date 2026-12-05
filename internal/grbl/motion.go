@@ -31,6 +31,13 @@ type Report struct {
 	State string
 	// Limits are the letters of the axes whose limit switch is triggered.
 	Limits string
+	// MPos is the machine position in mm, in firmware.Axes order.
+	MPos [4]float64
+	// WCO is the work coordinate offset; GRBL sends it only now and then,
+	// HasWCO tells whether this report carries it. The position relative
+	// to the work zero is MPos − WCO.
+	WCO    [4]float64
+	HasWCO bool
 }
 
 // ParseReport reads a report such as "<Idle|MPos:0,0,0,0|FS:0,0|Pn:XU>".
@@ -38,6 +45,12 @@ func ParseReport(line string) Report {
 	fields := strings.Split(strings.Trim(line, "<>"), "|")
 	r := Report{State: fields[0]}
 	for _, f := range fields[1:] {
+		if values, ok := strings.CutPrefix(f, "MPos:"); ok {
+			r.MPos = parseAxes(values)
+		}
+		if values, ok := strings.CutPrefix(f, "WCO:"); ok {
+			r.WCO, r.HasWCO = parseAxes(values), true
+		}
 		if pins, ok := strings.CutPrefix(f, "Pn:"); ok {
 			for _, p := range pins {
 				if strings.ContainsRune(firmware.Axes, p) {
@@ -47,6 +60,17 @@ func ParseReport(line string) Report {
 		}
 	}
 	return r
+}
+
+// parseAxes reads comma separated values such as "1.000,2.5,0,0".
+func parseAxes(values string) [4]float64 {
+	var axes [4]float64
+	for i, v := range strings.Split(values, ",") {
+		if i < len(axes) {
+			axes[i], _ = strconv.ParseFloat(v, 64)
+		}
+	}
+	return axes
 }
 
 // Status asks for a status report.

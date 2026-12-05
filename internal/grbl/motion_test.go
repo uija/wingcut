@@ -63,7 +63,9 @@ func TestParseReport(t *testing.T) {
 		"<Idle|MPos:0.000,0.000,0.000,0.000|FS:0,0>":        {State: "Idle"},
 		"<Alarm|MPos:0,0,0,0|FS:0,0|Pn:XV>":                 {State: "Alarm", Limits: "XV"},
 		"<Hold:0|MPos:0,0,0,0|FS:0,0|Pn:PUH>":               {State: "Hold:0", Limits: "U"},
-		"<Jog|MPos:1,2,3,4|Bf:15,127|FS:300,0|WCO:0,0,0,0>": {State: "Jog"},
+		"<Jog|MPos:1,2,3,4|Bf:15,127|FS:300,0|WCO:0,0,0,0>": {State: "Jog", MPos: [4]float64{1, 2, 3, 4}, HasWCO: true},
+		"<Idle|MPos:10.500,-2.000,0.000,7.250|FS:0,0|WCO:5,1,0,-0.75>": {State: "Idle",
+			MPos: [4]float64{10.5, -2, 0, 7.25}, WCO: [4]float64{5, 1, 0, -0.75}, HasWCO: true},
 	} {
 		if got := ParseReport(line); got != want {
 			t.Errorf("%s: got %+v", line, got)

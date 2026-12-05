@@ -118,3 +118,22 @@ func TestSetupOffersFlashingAgainAfterFailure(t *testing.T) {
 		t.Fatalf("status %q", *status)
 	}
 }
+
+// The offset to the zero point comes only with some reports; the position
+// keeps it until the next one.
+func TestPositionKeepsTheOffset(t *testing.T) {
+	v, _ := testSetup(t)
+	app, board := net.Pipe()
+	defer board.Close()
+	conn := grbl.Attach(app)
+	defer conn.Close()
+	v.conn = conn
+	v.reported(conn, grbl.ParseReport("<Idle|MPos:30,10,0,0|FS:0,0|WCO:20,5,0,-2>"), time.Now())
+	v.reported(conn, grbl.ParseReport("<Jog|MPos:31,10,0,0|FS:300,0>"), time.Now())
+	want := [4]float64{11, 5, 0, 2}
+	for axis, w := range want {
+		if got := v.motion.position(axis); got != w {
+			t.Errorf("axis %d at %v, want %v", axis, got, w)
+		}
+	}
+}

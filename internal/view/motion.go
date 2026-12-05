@@ -30,6 +30,9 @@ type motionTest struct {
 	cancelled atomic.Bool
 	accepted  time.Time   // when GRBL accepted the current jog
 	report    grbl.Report // the latest status report
+	// wco is the latest work coordinate offset; reports carry it only now
+	// and then.
+	wco [4]float64
 	// unprotected means the current jog runs with hard limits off, to move
 	// away from a triggered limit switch.
 	unprotected bool
@@ -97,6 +100,9 @@ func (v *setupView) reported(conn *grbl.Conn, report grbl.Report, asked time.Tim
 	}
 	m := &v.motion
 	m.report = report
+	if report.HasWCO {
+		m.wco = report.WCO
+	}
 	if m.moving && !m.accepted.IsZero() && asked.After(m.accepted) && report.State != "Jog" && report.State != "Run" {
 		m.moving = false
 	}

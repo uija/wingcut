@@ -234,6 +234,8 @@
     "Normally closed switch": "Öffner",
     "none": "keiner",
     "Homing": "Referenzfahrt",
+    "Position": "Position",
+    "Relative to the zero point.": "Relativ zum Nullpunkt.",
     "Homing speed": "Suchgeschwindigkeit",
     "Homing speed at the switch": "Geschwindigkeit am Schalter",
     "Distance back from the switch": "Rückzug vom Schalter",
