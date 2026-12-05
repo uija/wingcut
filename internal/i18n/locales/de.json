@@ -176,6 +176,15 @@
     "mm, glued to the start, 0 = none": "mm, am Anfang eingeklebt, 0 = keine",
     "mm, glued to the end, 0 = none": "mm, am Ende eingeklebt, 0 = keine",
     "Glued ribs": "Eingeklebte Rippen",
-    "The surface stays the same, the foam core gets shorter by the rib thickness.": "Die Fläche bleibt gleich, der Schaumkern wird um die Rippendicke kürzer."
+    "The surface stays the same, the foam core gets shorter by the rib thickness.": "Die Fläche bleibt gleich, der Schaumkern wird um die Rippendicke kürzer.",
+    "sheeting and strips must not be negative": "Beplankung und Leisten dürfen nicht negativ sein",
+    "the edge strips leave no room for the core": "die Leisten lassen keinen Platz für den Kern",
+    "Sheeting": "Beplankung",
+    "Leading edge strip": "Nasenleiste",
+    "Trailing edge strip": "Endleiste",
+    "mm thickness, 0 = none": "mm Dicke, 0 = keine",
+    "mm depth from the nose, 0 = none": "mm Tiefe ab der Nase, 0 = keine",
+    "mm depth from the end, 0 = none": "mm Tiefe ab dem Ende, 0 = keine",
+    "The surface stays the same, the foam core is cut smaller by the sheeting and ends before the edge strips.": "Die Fläche bleibt gleich, der Schaumkern wird um die Beplankung kleiner geschnitten und endet vor den Leisten."
   }
 }

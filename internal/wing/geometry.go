@@ -18,6 +18,10 @@ type RibShape struct {
 	Outline []airfoil.Point
 	// Cutouts are closed polygons in the same coordinates as Outline.
 	Cutouts [][]airfoil.Point
+	// Core is the foam inside sheeting and edge strips, in the same
+	// coordinates; it equals Outline without them and is nil if nothing is
+	// left.
+	Core []airfoil.Point
 	// LeadingEdge is the x of the leading edge before twist.
 	LeadingEdge float64
 	Chord       float64
@@ -42,6 +46,8 @@ type SectionShape struct {
 	// Start and End by the glued ribs; without ribs they equal them.
 	CoreStart, CoreEnd                 RibShape
 	CoreStartPosition, CoreEndPosition Point3
+	// Skin is the section's sheeting and edge strips.
+	Skin Skin
 }
 
 // Shape computes all ribs of the wing.
@@ -86,11 +92,12 @@ func (w *Wing) Shape(src AirfoilSource) ([]SectionShape, error) {
 
 		startCutouts, endCutouts := sectionCutouts(s, start, end, startShaped, endShaped)
 		shape := SectionShape{
-			Start:         placeRib(startShaped, start.Chord, startCutouts, leadingEdge, twist, s.TwistPivot),
-			End:           placeRib(endShaped, end.Chord, endCutouts, endLeadingEdge, endTwist, s.TwistPivot),
+			Start:         placeRib(startShaped, start.Chord, startCutouts, leadingEdge, twist, s.TwistPivot, s.Skin()),
+			End:           placeRib(endShaped, end.Chord, endCutouts, endLeadingEdge, endTwist, s.TwistPivot, s.Skin()),
 			StartPosition: position,
 			EndPosition:   endPosition,
 			Dihedral:      s.Dihedral,
+			Skin:          s.Skin(),
 		}
 		// The rib the wire cuts at fraction f of the section.
 		ribAt := func(f float64) (RibShape, Point3, error) {
@@ -106,7 +113,7 @@ func (w *Wing) Shape(src AirfoilSource) ([]SectionShape, error) {
 				Y: position.Y + f*(endPosition.Y-position.Y),
 				Z: position.Z + f*(endPosition.Z-position.Z),
 			}
-			rib := placeRib(shaped, r.Chord, nil, leadingEdge+f*s.Sweep, twist+f*s.Twist, s.TwistPivot)
+			rib := placeRib(shaped, r.Chord, nil, leadingEdge+f*s.Sweep, twist+f*s.Twist, s.TwistPivot, s.Skin())
 			// The wire joins the placed cutouts of both ribs in a straight
 			// line, so interpolating them is exact, twist included.
 			rib.Cutouts = make([][]airfoil.Point, len(shape.Start.Cutouts))
@@ -182,7 +189,7 @@ func withThickness(a *airfoil.Airfoil, thickness float64) *airfoil.Airfoil {
 
 // placeRib scales a normalized outline to the chord, turns it by twist
 // around the pivot and moves it to the leading edge position.
-func placeRib(a *airfoil.Airfoil, chord float64, cutouts [][]airfoil.Point, leadingEdge, twist, pivot float64) RibShape {
+func placeRib(a *airfoil.Airfoil, chord float64, cutouts [][]airfoil.Point, leadingEdge, twist, pivot float64, skin Skin) RibShape {
 	angle := -twist * math.Pi / 180 // positive twist turns the nose up
 	sin, cos := math.Sincos(angle)
 	pivotX := pivot / 100 * chord
@@ -193,9 +200,21 @@ func placeRib(a *airfoil.Airfoil, chord float64, cutouts [][]airfoil.Point, lead
 			Y: x*sin + y*cos,
 		}
 	}
-	outline := make([]airfoil.Point, len(a.Points))
+	scaled := make([]airfoil.Point, len(a.Points))
 	for i, p := range a.Points {
-		outline[i] = place(airfoil.Point{X: p.X * chord, Y: p.Y * chord})
+		scaled[i] = airfoil.Point{X: p.X * chord, Y: p.Y * chord}
+	}
+	core := coreOutline(scaled, chord, skin)
+	placedCore := make([]airfoil.Point, len(core))
+	for i, p := range core {
+		placedCore[i] = place(p)
+	}
+	if core == nil {
+		placedCore = nil
+	}
+	outline := make([]airfoil.Point, len(scaled))
+	for i, p := range scaled {
+		outline[i] = place(p)
 	}
 	placed := make([][]airfoil.Point, len(cutouts))
 	for i, c := range cutouts {
@@ -204,7 +223,7 @@ func placeRib(a *airfoil.Airfoil, chord float64, cutouts [][]airfoil.Point, lead
 			placed[i][j] = place(p)
 		}
 	}
-	return RibShape{Outline: outline, Cutouts: placed, LeadingEdge: leadingEdge, Chord: chord, Twist: twist}
+	return RibShape{Outline: outline, Cutouts: placed, Core: placedCore, LeadingEdge: leadingEdge, Chord: chord, Twist: twist}
 }
 
 // sectionCutouts returns the cutout polygons of both ribs in mm, relative

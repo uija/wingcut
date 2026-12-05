@@ -37,6 +37,9 @@ func TestRenderPreviews(t *testing.T) {
 		"planform.png":       planformView(st, shapes, true, 1),
 		"wireframe.png":      wireframeView(st, shapes, true, 1, newCamera(-25, 20)),
 		"wireframe-span.png": wireframeView(st, shapes, false, 1, newCamera(-70, 15)),
+		"ribs-skin.png": ribView(st, testShapesWith(t, func(w *wing.Wing) {
+			w.Sections[0].Sheeting, w.Sections[0].NoseStrip, w.Sections[0].TailStrip = 2, 8, 15
+		}), 0),
 	}
 	for name, v := range views {
 		size := image.Pt(900, 500)

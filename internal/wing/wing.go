@@ -94,6 +94,18 @@ type Section struct {
 	// foam core gets shorter by them.
 	InnerRib float64 `json:"inner_rib,omitempty"`
 	OuterRib float64 `json:"outer_rib,omitempty"`
+	// Sheeting is the thickness (mm) of the skin glued onto the core, e.g.
+	// balsa or obeche; the core is cut smaller by it.
+	Sheeting float64 `json:"sheeting,omitempty"`
+	// NoseStrip and TailStrip are the depths (mm) of leading and trailing
+	// edge strips; the core ends straight before them.
+	NoseStrip float64 `json:"nose_strip,omitempty"`
+	TailStrip float64 `json:"tail_strip,omitempty"`
+}
+
+// Skin returns what covers the section's core.
+func (s Section) Skin() Skin {
+	return Skin{Sheeting: s.Sheeting, NoseStrip: s.NoseStrip, TailStrip: s.TailStrip}
 }
 
 // New returns a wing with one section as a starting point.
@@ -145,6 +157,11 @@ func (w *Wing) Validate() error {
 			check(&Error{Section: i, Message: msg("rib thicknesses must not be negative")})
 		} else if s.Span > 0 && s.InnerRib+s.OuterRib >= s.Span {
 			check(&Error{Section: i, Message: msg("the ribs leave no room for the core")})
+		}
+		if s.Sheeting < 0 || s.NoseStrip < 0 || s.TailStrip < 0 {
+			check(&Error{Section: i, Message: msg("sheeting and strips must not be negative")})
+		} else if chord := min(w.Start(i).Chord, s.End.Chord); chord > 0 && s.NoseStrip+s.TailStrip >= chord {
+			check(&Error{Section: i, Message: msg("the edge strips leave no room for the core")})
 		}
 		check(validateRib(s.End, i, false))
 		for j, c := range s.Cutouts {

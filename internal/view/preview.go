@@ -191,13 +191,28 @@ func ribContours(r wing.RibShape, dx float64, c, cutoutColor color.NRGBA, width 
 func ribView(style *ui.Style, shapes []wing.SectionShape, selected int) plot.View {
 	if selected == rootSelected {
 		root := shapes[0].Start
-		return plot.View{Contours: ribContours(root, root.LeadingEdge, style.Palette.Accent, style.Palette.Cutout, 1.5)}
+		contours := ribContours(root, root.LeadingEdge, style.Palette.Accent, style.Palette.Cutout, 1.5)
+		if shapes[0].Skin != (wing.Skin{}) && root.Core != nil {
+			contours = append(contours, plot.Contour{Points: shifted(root.Core, root.LeadingEdge), Color: style.Palette.Yes, Width: 1, Closed: true})
+		}
+		return plot.View{Contours: contours}
 	}
 	s := shapes[selected]
 	dx := s.Start.LeadingEdge
 	var contours []plot.Contour
 	contours = append(contours, ribContours(s.Start, dx, faded(style.Palette.Muted, 200), faded(style.Palette.Cutout, 140), 1.2)...)
 	contours = append(contours, ribContours(s.End, dx, style.Palette.Accent, style.Palette.Cutout, 1.5)...)
+	if s.Skin != (wing.Skin{}) {
+		// The foam core inside sheeting and edge strips.
+		for _, r := range []struct {
+			rib wing.RibShape
+			c   color.NRGBA
+		}{{s.Start, faded(style.Palette.Yes, 120)}, {s.End, style.Palette.Yes}} {
+			if r.rib.Core != nil {
+				contours = append(contours, plot.Contour{Points: shifted(r.rib.Core, dx), Color: r.c, Width: 1, Closed: true})
+			}
+		}
+	}
 	return plot.View{Contours: contours}
 }
 
@@ -224,6 +239,18 @@ func planformView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, se
 				{X: y0, Y: -(s.Start.LeadingEdge + s.Start.Chord)},
 			}
 			contours = append(contours, plot.Contour{Points: outline, Color: c, Width: width, Closed: true})
+			// Sheeting and edge strips: front and back of the core.
+			if s.Skin != (wing.Skin{}) && s.Start.Core != nil && s.End.Core != nil {
+				startFront, startBack := xRange(s.Start.Core)
+				endFront, endBack := xRange(s.End.Core)
+				for _, edge := range [][2]float64{{startFront, endFront}, {startBack, endBack}} {
+					contours = append(contours, plot.Contour{
+						Points: []airfoil.Point{{X: y0, Y: -edge[0]}, {X: y1, Y: -edge[1]}},
+						Color:  ribColor(style, i == selected),
+						Width:  1,
+					})
+				}
+			}
 			// Glued ribs: a line across the chord where the core ends.
 			for _, core := range []struct {
 				rib wing.RibShape
@@ -363,7 +390,15 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 	return plot.View{Contours: contours, Extent: sphereExtent(shapes, mirrored, cam)}
 }
 
-// ribColor marks glued ribs.
+func xRange(points []airfoil.Point) (lo, hi float64) {
+	lo, hi = math.Inf(1), math.Inf(-1)
+	for _, p := range points {
+		lo, hi = min(lo, p.X), max(hi, p.X)
+	}
+	return lo, hi
+}
+
+// ribColor marks glued ribs, sheeting and strips.
 func ribColor(style *ui.Style, selected bool) color.NRGBA {
 	if selected {
 		return style.Palette.Yes

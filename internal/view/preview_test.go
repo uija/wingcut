@@ -15,6 +15,12 @@ import (
 
 func testShapes(t *testing.T) []wing.SectionShape {
 	t.Helper()
+	return testShapesWith(t, func(*wing.Wing) {})
+}
+
+// testShapesWith computes the test wing after change.
+func testShapesWith(t *testing.T, change func(*wing.Wing)) []wing.SectionShape {
+	t.Helper()
 	lib, err := library.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -22,6 +28,7 @@ func testShapes(t *testing.T) []wing.SectionShape {
 	w := wing.New()
 	w.Sections = append(w.Sections, wing.Section{Span: 200, End: wing.Rib{Airfoil: "NACA 2412", Chord: 100}, TwistPivot: 25, Dihedral: 8})
 	w.Sections[0].Cutouts = []wing.Cutout{{Shape: wing.Round, Position: 30, PositionUnit: wing.Percent, Diameter: 6, Placement: wing.Center}}
+	change(w)
 	shapes, err := w.Shape(lib)
 	if err != nil {
 		t.Fatal(err)
@@ -140,5 +147,16 @@ func TestScopeSwitchRefitsView(t *testing.T) {
 	p.update(gtx)
 	if p.sectionOnly {
 		t.Fatal("still section only")
+	}
+}
+
+func TestRibViewShowsCore(t *testing.T) {
+	plain := ribView(&ui.Style{}, testShapes(t), 0)
+	skinned := ribView(&ui.Style{}, testShapesWith(t, func(w *wing.Wing) {
+		w.Sections[0].Sheeting = 1.5
+	}), 0)
+	// Both ribs get their core.
+	if len(skinned.Contours) != len(plain.Contours)+2 {
+		t.Fatalf("%d / %d contours", len(plain.Contours), len(skinned.Contours))
 	}
 }
