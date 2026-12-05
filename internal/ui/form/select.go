@@ -41,6 +41,14 @@ type SelectBox struct {
 	highlighted int
 	open        bool
 	changed     bool
+
+	// area is set by the form; with it the box learns its position from
+	// the press that opens it and lets the popup open upwards if needed.
+	area     *area
+	top      int // in form coordinates
+	topKnown bool
+	size     image.Point
+	above    bool // the popup opens upwards
 }
 
 // NewSelectBox creates a selector with the supplied options and selection.
@@ -142,6 +150,7 @@ func (s *SelectBox) Update(gtx layout.Context) {
 	}
 
 	if s.button.Clicked(gtx) {
+		s.locate()
 		gtx.Execute(key.FocusCmd{Tag: s.FocusTag()})
 		if s.open {
 			s.Close()
@@ -149,6 +158,39 @@ func (s *SelectBox) Update(gtx layout.Context) {
 			s.openPopup()
 		}
 	}
+}
+
+// locate derives the box's position in the form from the press that
+// clicked it: the form saw it in form coordinates, the button in its own.
+func (s *SelectBox) locate() {
+	if s.area == nil || !s.area.pressed {
+		return
+	}
+	history := s.button.History()
+	if len(history) == 0 {
+		return
+	}
+	local := history[len(history)-1].Position
+	s.top = int(s.area.press.Y+0.5) - local.Y
+	s.topKnown = true
+}
+
+// popupPlacement returns the popup height and whether it opens upwards:
+// below if it fits, otherwise on the side with more room.
+func (s *SelectBox) popupPlacement(gtx layout.Context) (height int, above bool) {
+	height = min(gtx.Dp(selectBoxRowHeight)*len(s.options)+2, gtx.Dp(selectBoxMaxHeight))
+	if s.area == nil || !s.topKnown || s.area.size.Y == 0 {
+		return height, false
+	}
+	below := s.area.size.Y - (s.top + s.size.Y)
+	upper := s.top
+	if height <= below {
+		return height, false
+	}
+	if upper > below {
+		return min(height, upper), true
+	}
+	return max(min(height, below), gtx.Dp(selectBoxRowHeight)), false
 }
 
 func (s *SelectBox) Layout(style *appui.Style, gtx layout.Context, width unit.Dp) layout.Dimensions {
@@ -212,11 +254,18 @@ func (s *SelectBox) layoutControl(style *appui.Style, gtx layout.Context) layout
 }
 
 func (s *SelectBox) deferPopup(style *appui.Style, gtx layout.Context, anchor image.Point) {
+	s.size = anchor
+	height, above := s.popupPlacement(gtx)
+	s.above = above
+	y := anchor.Y
+	if above {
+		y = -height
+	}
 	macro := op.Record(gtx.Ops)
-	offset := op.Offset(image.Pt(0, anchor.Y)).Push(gtx.Ops)
+	offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
 	popup := gtx
 	popup.Constraints.Min = image.Pt(anchor.X, 0)
-	popup.Constraints.Max = image.Pt(anchor.X, gtx.Dp(selectBoxMaxHeight))
+	popup.Constraints.Max = image.Pt(anchor.X, height)
 	s.layoutPopup(style, popup)
 	offset.Pop()
 	op.Defer(gtx.Ops, macro.Stop())
@@ -224,7 +273,7 @@ func (s *SelectBox) deferPopup(style *appui.Style, gtx layout.Context, anchor im
 
 func (s *SelectBox) layoutPopup(style *appui.Style, gtx layout.Context) layout.Dimensions {
 	rowHeight := gtx.Dp(selectBoxRowHeight)
-	height := min(rowHeight*len(s.options), gtx.Dp(selectBoxMaxHeight))
+	height := min(rowHeight*len(s.options)+2, gtx.Constraints.Max.Y)
 	gtx.Constraints.Min.Y = height
 	gtx.Constraints.Max.Y = height
 	minimum := gtx.Constraints.Min

@@ -3,6 +3,8 @@ package form
 
 import (
 	"fmt"
+	"gioui.org/f32"
+	"gioui.org/op"
 	"image"
 	"reflect"
 
@@ -68,6 +70,9 @@ type Form struct {
 
 	outsideTag   struct{}
 	modalBlocker widget.Clickable
+	// area tells select boxes where they are, so their popup fits.
+	area     area
+	trackTag struct{}
 
 	// Wrap controls whether Tab on the last field moves to the first field and
 	// Shift-Tab on the first moves to the last. New forms enable wrapping.
@@ -213,6 +218,16 @@ func (f *Form) Update(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: nil})
 	}
 
+	for {
+		event, ok := gtx.Event(pointer.Filter{Target: &f.trackTag, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if press, ok := event.(pointer.Event); ok {
+			f.area.press, f.area.pressed = press.Position, true
+		}
+	}
+
 	for _, field := range f.fields {
 		if field.active() && field.update != nil {
 			field.update(gtx)
@@ -244,10 +259,29 @@ func (f *Form) Update(gtx layout.Context) {
 // to clear focus when the user presses outside form controls. Call it once with
 // the full view context before laying out the view's controls.
 func (f *Form) LayoutInputLayer(gtx layout.Context) layout.Dimensions {
-	defer clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(gtx.Ops).Pop()
+	size := gtx.Constraints.Max
+	f.area.size = size
+	// Controls above this layer hide their presses from it. A deferred
+	// pass-through observer on top sees every press in form coordinates.
+	macro := op.Record(gtx.Ops)
+	tracker := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
+	trackerPass := pointer.PassOp{}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &f.trackTag)
+	trackerPass.Pop()
+	tracker.Pop()
+	op.Defer(gtx.Ops, macro.Stop())
+
+	defer clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops).Pop()
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, &f.outsideTag)
-	return layout.Dimensions{Size: gtx.Constraints.Max}
+	return layout.Dimensions{Size: size}
+}
+
+// area is the form's input area and the last press in it.
+type area struct {
+	size    image.Point
+	press   f32.Point
+	pressed bool
 }
 
 // LayoutModalInputLayer registers the form input layer above a full-size

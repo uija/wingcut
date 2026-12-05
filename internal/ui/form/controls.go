@@ -102,6 +102,7 @@ func (f *Form) AddSelectBox(id string, selector *SelectBox) error {
 	if selector == nil {
 		return fmt.Errorf("form select box %q is nil", id)
 	}
+	selector.area = &f.area
 	return f.addField(&field{
 		id:             id,
 		tag:            selector.FocusTag(),
