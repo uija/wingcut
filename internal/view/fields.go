@@ -229,3 +229,13 @@ func contains(list []string, value string) bool {
 	}
 	return false
 }
+
+// get returns the field registered as id.
+func (s *fieldSet) get(id string) field {
+	for _, f := range s.fields {
+		if f.id() == id {
+			return f
+		}
+	}
+	return nil
+}

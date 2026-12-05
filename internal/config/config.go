@@ -19,6 +19,8 @@ type Config struct {
 	Language     string `json:"language"`
 	// LastFile is the surface opened at startup.
 	LastFile string `json:"last_file"`
+	// Machine is the ID of the active machine profile.
+	Machine string `json:"machine"`
 
 	path string
 }

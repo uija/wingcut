@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/firmware"
 	"github.com/uija/wingcut/internal/grbl"
+	"github.com/uija/wingcut/internal/machine"
 	"github.com/uija/wingcut/internal/style"
 	"github.com/uija/wingcut/internal/ui/plot"
 	"github.com/uija/wingcut/internal/wing"
@@ -138,22 +140,44 @@ func TestRenderShell(t *testing.T) {
 	}
 }
 
-// TestRenderSetup writes the setup area with a port and a failed attempt.
+// TestRenderSetup writes the setup area after a failed attempt
+// (setup.png) and while connected to a board with the WingCut firmware
+// (setup-connected.png).
 func TestRenderSetup(t *testing.T) {
 	out := os.Getenv("RENDER_DIR")
 	if out == "" {
 		t.Skip()
 	}
-	cfg, err := config.LoadFile(filepath.Join(t.TempDir(), "config.json"))
+	dir := t.TempDir()
+	cfg, err := config.LoadFile(filepath.Join(dir, "config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	shell := NewShell(cfg, func() {}, func() {})
 	shell.active = shell.areas[1]
-	shell.setup.ports = []grbl.Port{{Name: "/dev/ttyUSB0", Label: "/dev/ttyUSB0 (Arduino Mega 2560)", USB: true}, {Name: "/dev/ttyS0", Label: "/dev/ttyS0"}}
-	shell.setup.port = "/dev/ttyUSB0"
-	shell.setup.buildFields()
-	shell.setup.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", grbl.ErrNoGrbl)
+	setup := shell.setup
+	// Start from the starting profile, not from the user's profiles.
+	if setup.store, err = machine.Open(filepath.Join(dir, "machines")); err != nil {
+		t.Fatal(err)
+	}
+	setup.loadProfiles()
+	setup.ports = []grbl.Port{{Name: "/dev/ttyUSB0", Label: "/dev/ttyUSB0 (Arduino Mega 2560)", USB: true}, {Name: "/dev/ttyS0", Label: "/dev/ttyS0"}}
+	setup.port = "/dev/ttyUSB0"
+	setup.buildFields()
+	setup.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", grbl.ErrNoGrbl)
+	renderShell(t, shell, filepath.Join(out, "setup.png"))
+
+	app, board := net.Pipe()
+	defer board.Close()
+	conn := grbl.Attach(app)
+	defer conn.Close()
+	setup.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
+	setup.motion.state = "Idle"
+	renderShell(t, shell, filepath.Join(out, "setup-connected.png"))
+}
+
+func renderShell(t *testing.T, shell *Shell, file string) {
+	t.Helper()
 	size := image.Pt(1280, 800)
 	win, err := headless.NewWindow(size.X, size.Y)
 	if err != nil {
@@ -172,7 +196,7 @@ func TestRenderSetup(t *testing.T) {
 	if err := win.Screenshot(img); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Create(filepath.Join(out, "setup.png"))
+	f, err := os.Create(file)
 	if err != nil {
 		t.Fatal(err)
 	}

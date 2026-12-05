@@ -13,6 +13,7 @@ import (
 	"github.com/uija/wingcut/internal/airfoil/library"
 	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/i18n"
+	"github.com/uija/wingcut/internal/machine"
 	"github.com/uija/wingcut/internal/style"
 	"github.com/uija/wingcut/internal/ui"
 	"github.com/uija/wingcut/internal/ui/menu"
@@ -70,7 +71,7 @@ func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell 
 	s.nacaDialog = newNACADialog(s.style, s.importDialog.Review)
 	s.airfoils = newAirfoilsView(s.library, s.importDialog.Start, s.nacaDialog.Open)
 	s.design = newDesignView(s.style, s.library, cfg, invalidate, s.setStatus)
-	s.setup = newSetupView(s.style, invalidate, s.setStatus)
+	s.setup = newSetupView(s.style, cfg, openMachines(), invalidate, s.setStatus)
 	s.areas = []*area{
 		{label: "Design", layout: s.design.Layout},
 		{label: "Setup", layout: s.setup.Layout},
@@ -262,4 +263,18 @@ func placeholder(title string) ui.Widget {
 				ui.Label(style, i18n.Tf("%s is not implemented yet.", i18n.T(title)))).Layout),
 		)
 	}
+}
+
+func openMachines() *machine.Store {
+	dir, err := config.Dir()
+	if err != nil {
+		log.Printf("Unable to open config dir. %v", err)
+		return nil
+	}
+	store, err := machine.Open(filepath.Join(dir, "machines"))
+	if err != nil {
+		log.Printf("Unable to open the machine profiles. %v", err)
+		return nil
+	}
+	return store
 }

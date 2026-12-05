@@ -42,7 +42,9 @@ type Conn struct {
 	lines   chan string
 	done    chan struct{}
 	gone    chan struct{}
-	command sync.Mutex
+	command sync.Mutex // one command at a time
+	writing sync.Mutex // one write at a time
+	reports chan string // latest status report
 	once    sync.Once
 
 	// Welcome is GRBL's greeting, e.g. "Grbl 1.2i ['$' for help]".
@@ -70,7 +72,7 @@ func Attach(port io.ReadWriteCloser) *Conn {
 }
 
 func newConn(port io.ReadWriteCloser) *Conn {
-	c := &Conn{port: port, lines: make(chan string, 64), done: make(chan struct{}), gone: make(chan struct{})}
+	c := &Conn{port: port, lines: make(chan string, 64), reports: make(chan string, 1), done: make(chan struct{}), gone: make(chan struct{})}
 	go c.read()
 	return c
 }
@@ -81,6 +83,15 @@ func (c *Conn) read() {
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "<") {
+			// Status reports go aside; only the latest counts.
+			select {
+			case <-c.reports:
+			default:
+			}
+			c.reports <- line
 			continue
 		}
 		select {
@@ -104,7 +115,7 @@ func (c *Conn) waitWelcome(first, second time.Duration) error {
 	if c.awaitWelcome(first) {
 		return nil
 	}
-	if _, err := c.port.Write([]byte{0x18}); err != nil {
+	if err := c.write([]byte{0x18}); err != nil {
 		return err
 	}
 	if c.awaitWelcome(second) {
@@ -135,7 +146,7 @@ func (c *Conn) awaitWelcome(timeout time.Duration) bool {
 func (c *Conn) Command(command string, timeout time.Duration) ([]string, error) {
 	c.command.Lock()
 	defer c.command.Unlock()
-	if _, err := c.port.Write([]byte(command + "\n")); err != nil {
+	if err := c.write([]byte(command + "\n")); err != nil {
 		return nil, err
 	}
 	var answer []string
@@ -153,8 +164,6 @@ func (c *Conn) Command(command string, timeout time.Duration) ([]string, error) 
 				code := 0
 				fmt.Sscanf(line, "error:%d", &code)
 				return answer, &CommandError{Command: command, Code: code}
-			case strings.HasPrefix(line, "<"):
-				// Status reports are not part of the answer.
 			default:
 				answer = append(answer, line)
 			}

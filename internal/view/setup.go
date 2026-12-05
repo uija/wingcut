@@ -8,13 +8,16 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/firmware"
 	"github.com/uija/wingcut/internal/grbl"
 	"github.com/uija/wingcut/internal/i18n"
+	"github.com/uija/wingcut/internal/machine"
 	"github.com/uija/wingcut/internal/ui"
 )
 
-// setupView connects to the machine and, later, sets it up.
+// setupView connects to the machine and edits the machine profiles.
 type setupView struct {
 	style      *ui.Style
 	invalidate func()
@@ -38,10 +41,27 @@ type setupView struct {
 
 	flashing bool
 	progress atomic.Int32 // flashing progress in permille
+
+	config        *config.Config
+	store         *machine.Store // nil if the profile directory is unavailable
+	profiles      []*machine.Profile
+	profile       *machine.Profile
+	profileSelect *selectField
+	nameEditor    widget.Editor
+	newProfile    widget.Clickable
+	deleteProfile widget.Clickable
+	axisCells     map[string]*[4]field
+
+	motion motionTest
+	list   widget.List
 }
 
-func newSetupView(style *ui.Style, invalidate func(), setStatus func(string)) *setupView {
-	v := &setupView{style: style, invalidate: invalidate, setStatus: setStatus, actions: make(chan func(), 4)}
+func newSetupView(style *ui.Style, cfg *config.Config, store *machine.Store, invalidate func(), setStatus func(string)) *setupView {
+	v := &setupView{style: style, config: cfg, store: store, invalidate: invalidate, setStatus: setStatus,
+		actions: make(chan func(), 16)}
+	v.motion.distance, v.motion.feed = 10, 300
+	v.list.Axis = layout.Vertical
+	v.loadProfiles()
 	v.refreshPorts()
 	return v
 }
@@ -88,6 +108,8 @@ func (v *setupView) buildFields() {
 	fs.form.SetVisibleFunc("connect", func() bool { return idle() && v.port != "" })
 	fs.form.SetVisibleFunc("disconnect", func() bool { return v.conn != nil })
 	fs.form.SetVisibleFunc("install", v.offersFirmware)
+	v.profileFields(fs)
+	v.motionFields(fs)
 	v.fields = fs
 }
 
@@ -259,7 +281,26 @@ func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimension
 			spacer(4),
 			layout.Rigid(mutedLabel(style, i18n.T("Replaces the firmware on the board. GRBL settings may be reset to their defaults."))))
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	// The motion test sits next to the profile, so values and their test
+	// are on screen together.
+	profile := append([]layout.FlexChild{layout.Rigid(ui.HeaderLabel(style, i18n.T("Machine profile")).Layout), spacer(4)}, v.profileRows(style)...)
+	motion := v.motionRows(style)
+	children = append(children, spacer(20), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, profile...)
+			}),
+			layout.Rigid(layout.Spacer{Width: unit.Dp(40)}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(520)))
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, motion...)
+			}),
+		)
+	}))
+	list := material.List(style.Theme, &v.list)
+	return list.Layout(gtx, len(children), func(gtx layout.Context, i int) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children[i])
+	})
 }
 
 // firmwareLine describes the firmware found on the board.

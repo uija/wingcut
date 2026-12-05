@@ -18,6 +18,9 @@ type fakeGrbl struct {
 	// board without auto reset.
 	greetOnReset bool
 	answers      map[string][]string
+	// state is reported on "?"; jogging sets it to Jog, cancel to Idle.
+	state    string
+	received []string // commands not in answers, answered with ok
 }
 
 func startFake(t *testing.T, fake *fakeGrbl) *Conn {
@@ -48,6 +51,10 @@ func (f *fakeGrbl) run() {
 			return
 		}
 		switch b {
+		case '?':
+			f.say("<" + f.stateOr() + "|MPos:0.000,0.000,0.000,0.000|FS:0,0>")
+		case 0x85:
+			f.state = "Idle"
 		case 0x18:
 			f.say("Grbl 1.2i ['$' for help]")
 		case '\n':
@@ -55,6 +62,12 @@ func (f *fakeGrbl) run() {
 			line = line[:0]
 			if answer, ok := f.answers[command]; ok {
 				f.say(answer...)
+			} else if strings.HasPrefix(command, "$") {
+				f.received = append(f.received, command)
+				if strings.HasPrefix(command, "$J=") {
+					f.state = "Jog"
+				}
+				f.say("ok")
 			}
 		default:
 			line = append(line, b)

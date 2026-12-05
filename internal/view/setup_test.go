@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,15 +12,26 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget/material"
+	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/firmware"
 	"github.com/uija/wingcut/internal/grbl"
+	"github.com/uija/wingcut/internal/machine"
 	"github.com/uija/wingcut/internal/ui"
 )
 
 func testSetup(t *testing.T) (*setupView, *string) {
 	t.Helper()
 	status := new(string)
-	v := newSetupView(&ui.Style{Theme: material.NewTheme()}, func() {}, func(s string) { *status = s })
+	dir := t.TempDir()
+	cfg, err := config.LoadFile(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := machine.Open(filepath.Join(dir, "machines"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := newSetupView(&ui.Style{Theme: material.NewTheme()}, cfg, store, func() {}, func(s string) { *status = s })
 	v.ports = []grbl.Port{{Name: "/dev/ttyUSB0", Label: "/dev/ttyUSB0 (Arduino Mega 2560)", USB: true}}
 	v.port = "/dev/ttyUSB0"
 	v.buildFields()

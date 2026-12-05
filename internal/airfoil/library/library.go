@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/uija/wingcut/internal/airfoil"
+	"github.com/uija/wingcut/internal/filename"
 )
 
 //go:embed builtin/*.dat
@@ -188,31 +188,12 @@ func (l *Library) Add(a *airfoil.Airfoil) error {
 }
 
 func (l *Library) freeFileName(name string) string {
-	base := fileBase(name)
+	base := filename.Base(name, "airfoil")
 	file := filepath.Join(l.dir, base+".dat")
 	for i := 2; fileExists(file); i++ {
 		file = filepath.Join(l.dir, fmt.Sprintf("%s-%d.dat", base, i))
 	}
 	return file
-}
-
-func fileBase(name string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(name) {
-		if r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
-			b.WriteRune(r)
-			dash = false
-		} else if !dash && b.Len() > 0 {
-			b.WriteRune('-')
-			dash = true
-		}
-	}
-	base := strings.TrimSuffix(b.String(), "-")
-	if base == "" {
-		base = "airfoil"
-	}
-	return base
 }
 
 func fileExists(file string) bool {
