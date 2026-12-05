@@ -160,3 +160,30 @@ func TestSheetingOnAllBuiltinAirfoils(t *testing.T) {
 		}
 	}
 }
+
+func TestChannelsLieUnderTheSheeting(t *testing.T) {
+	w := skinWing(Skin{Sheeting: 2})
+	w.Sections[0].Cutouts = []Cutout{{Shape: Rectangular, Position: 30, PositionUnit: Percent, Width: 10, Height: 3, Placement: TopBottom}}
+	shapes, err := w.Shape(testSource(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rib := shapes[0].Start
+	if len(rib.Cutouts) != 2 {
+		t.Fatalf("%d channels", len(rib.Cutouts))
+	}
+	for k, upper := range []bool{true, false} {
+		c := rib.Cutouts[k]
+		// The open side runs along the core, 2 mm inside the outline.
+		for _, p := range c[:9] {
+			near(t, "channel edge below the sheeting", distanceToOutline(p, rib.Outline), 2, 0.02)
+		}
+		// The depth is measured from the core surface.
+		top, _ := polygonSurface(rib.Core, 60, upper)
+		depth := top - c[len(c)-1].Y
+		if !upper {
+			depth = -depth
+		}
+		near(t, "channel depth", depth, 3, 0.02)
+	}
+}

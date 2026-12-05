@@ -229,6 +229,9 @@ func placeRib(a *airfoil.Airfoil, chord float64, cutouts [][]airfoil.Point, lead
 // sectionCutouts returns the cutout polygons of both ribs in mm, relative
 // to each rib's leading edge and before twist.
 func sectionCutouts(s Section, start, end Rib, startAirfoil, endAirfoil *airfoil.Airfoil) (startPolys, endPolys [][]airfoil.Point) {
+	// Channels lie under the sheeting: they follow the core's surface.
+	startSurface := ribSurface(startAirfoil, start.Chord, s.Skin())
+	endSurface := ribSurface(endAirfoil, end.Chord, s.Skin())
 	for _, c := range s.Cutouts {
 		startX := c.centerX(start.Chord)
 		endX := c.centerX(end.Chord)
@@ -250,12 +253,12 @@ func sectionCutouts(s Section, start, end Rib, startAirfoil, endAirfoil *airfoil
 			endPolys = append(endPolys, c.centered(endX, endY))
 		case Top, Bottom, TopBottom:
 			if c.placement() != Bottom {
-				startPolys = append(startPolys, channel(startAirfoil, start.Chord, startX, c.Width, c.Height, true))
-				endPolys = append(endPolys, channel(endAirfoil, end.Chord, endX, c.Width, c.Height, true))
+				startPolys = append(startPolys, channel(startSurface, startX, c.Width, c.Height, true))
+				endPolys = append(endPolys, channel(endSurface, endX, c.Width, c.Height, true))
 			}
 			if c.placement() != Top {
-				startPolys = append(startPolys, channel(startAirfoil, start.Chord, startX, c.Width, c.Height, false))
-				endPolys = append(endPolys, channel(endAirfoil, end.Chord, endX, c.Width, c.Height, false))
+				startPolys = append(startPolys, channel(startSurface, startX, c.Width, c.Height, false))
+				endPolys = append(endPolys, channel(endSurface, endX, c.Width, c.Height, false))
 			}
 		}
 	}
@@ -294,24 +297,56 @@ func (c Cutout) centered(x, y float64) []airfoil.Point {
 	return []airfoil.Point{{X: x - w, Y: y + h}, {X: x + w, Y: y + h}, {X: x + w, Y: y - h}, {X: x - w, Y: y - h}}
 }
 
+// surface gives the height (mm) of a rib's upper or lower surface at x (mm
+// from the leading edge).
+type surface func(x float64, upper bool) float64
+
+// ribSurface is the surface channels follow: the airfoil itself, or the
+// core under the sheeting where there is one.
+func ribSurface(a *airfoil.Airfoil, chord float64, skin Skin) surface {
+	outer := func(x float64, upper bool) float64 {
+		u := clampUnit(x / chord)
+		if upper {
+			return a.UpperAt(u) * chord
+		}
+		return a.LowerAt(u) * chord
+	}
+	if skin.Sheeting <= 0 {
+		return outer
+	}
+	scaled := make([]airfoil.Point, len(a.Points))
+	for i, p := range a.Points {
+		scaled[i] = airfoil.Point{X: p.X * chord, Y: p.Y * chord}
+	}
+	core := coreOutline(scaled, chord, skin)
+	return func(x float64, upper bool) float64 {
+		if y, ok := polygonSurface(core, x, upper); ok {
+			return y
+		}
+		// Outside the core (in a strip) the channel can only follow the
+		// sheeting's inside, which is the outline moved inwards.
+		if upper {
+			return outer(x, true) - skin.Sheeting
+		}
+		return outer(x, false) + skin.Sheeting
+	}
+}
+
 // channel returns a notch of the given width and depth at the upper or
 // lower surface. Its open side follows the surface; the depth is measured
 // from the surface at the channel's center.
-func channel(a *airfoil.Airfoil, chord, x, width, depth float64, upper bool) []airfoil.Point {
-	surface := a.LowerAt
+func channel(at surface, x, width, depth float64, upper bool) []airfoil.Point {
 	sign := 1.0
 	if upper {
-		surface = a.UpperAt
 		sign = -1
 	}
-	at := func(x float64) float64 { return surface(clampUnit(x/chord)) * chord }
 	left, right := x-width/2, x+width/2
 	const samples = 8
 	points := make([]airfoil.Point, 0, samples+3)
 	for i := 0; i <= samples; i++ {
 		px := left + (right-left)*float64(i)/samples
-		points = append(points, airfoil.Point{X: px, Y: at(px)})
+		points = append(points, airfoil.Point{X: px, Y: at(px, upper)})
 	}
-	floor := at(x) + sign*depth
+	floor := at(x, upper) + sign*depth
 	return append(points, airfoil.Point{X: right, Y: floor}, airfoil.Point{X: left, Y: floor})
 }

@@ -246,6 +246,17 @@ func clipX(points []airfoil.Point, x float64, keepRight bool) []airfoil.Point {
 
 // thicknessAt returns the height of a closed polygon on the vertical line x.
 func thicknessAt(points []airfoil.Point, x float64) float64 {
+	hi, ok := polygonSurface(points, x, true)
+	if !ok {
+		return 0
+	}
+	lo, _ := polygonSurface(points, x, false)
+	return hi - lo
+}
+
+// polygonSurface returns the highest (upper) or lowest point of a closed
+// polygon on the vertical line x.
+func polygonSurface(points []airfoil.Point, x float64, upper bool) (float64, bool) {
 	lo, hi := math.Inf(1), math.Inf(-1)
 	n := len(points)
 	for i := range n {
@@ -259,7 +270,10 @@ func thicknessAt(points []airfoil.Point, x float64) float64 {
 		}
 	}
 	if hi < lo {
-		return 0
+		return 0, false
 	}
-	return hi - lo
+	if upper {
+		return hi, true
+	}
+	return lo, true
 }
