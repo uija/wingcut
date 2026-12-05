@@ -61,3 +61,48 @@ func TestSetupNoticesUnplugging(t *testing.T) {
 		t.Fatalf("unplugging not noticed, status %q", *status)
 	}
 }
+
+func TestSetupOffersTheFirmware(t *testing.T) {
+	v, _ := testSetup(t)
+	if v.offersFirmware() {
+		t.Fatal("offered before connecting")
+	}
+	v.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", grbl.ErrNoGrbl)
+	if !v.offersFirmware() {
+		t.Fatal("not offered without GRBL")
+	}
+	v.port = "/dev/ttyUSB1"
+	if v.offersFirmware() {
+		t.Fatal("offered for another port")
+	}
+	v.port = "/dev/ttyUSB0"
+	v.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", errors.New("permission denied"))
+	if v.offersFirmware() {
+		t.Fatal("offered when the port could not be opened")
+	}
+
+	app, board := net.Pipe()
+	defer board.Close()
+	conn := grbl.Attach(app)
+	defer conn.Close()
+	v.connected("/dev/ttyUSB0", conn, firmware.Other, "1.2h", nil)
+	if !v.offersFirmware() {
+		t.Fatal("not offered for other firmware")
+	}
+	v.firmware = firmware.Current
+	if v.offersFirmware() {
+		t.Fatal("offered although the firmware is current")
+	}
+}
+
+func TestSetupOffersFlashingAgainAfterFailure(t *testing.T) {
+	v, status := testSetup(t)
+	v.flashing = true
+	if v.offersFirmware() || v.fields.form.IsVisible("connect") {
+		t.Fatal("actions shown while flashing")
+	}
+	v.flashed("/dev/ttyUSB0", firmware.ErrNoBootloader)
+	if v.flashing || !v.offersFirmware() || !strings.Contains(*status, "failed") {
+		t.Fatalf("status %q", *status)
+	}
+}

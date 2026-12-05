@@ -202,6 +202,12 @@
     "Connecting…": "Verbinde …",
     "WingCut firmware (GRBL-Mega-5X %s)": "WingCut-Firmware (GRBL-Mega-5X %s)",
     "The board runs GRBL-Mega-5X %s, which is not the WingCut firmware.": "Auf dem Board läuft GRBL-Mega-5X %s, nicht die WingCut-Firmware.",
-    "The board runs a GRBL that is not the WingCut firmware.": "Auf dem Board läuft ein GRBL, aber nicht die WingCut-Firmware."
+    "The board runs a GRBL that is not the WingCut firmware.": "Auf dem Board läuft ein GRBL, aber nicht die WingCut-Firmware.",
+    "Installing the WingCut firmware on %s…": "Installiere die WingCut-Firmware auf %s …",
+    "Installing the firmware on %s failed: %v": "Die Installation der Firmware auf %s ist fehlgeschlagen: %v",
+    "Installing the WingCut firmware on %s: %d %%": "Installiere die WingCut-Firmware auf %s: %d %%",
+    "Do not unplug the board.": "Das Board nicht abziehen.",
+    "Install WingCut firmware": "WingCut-Firmware installieren",
+    "Replaces the firmware on the board. GRBL settings may be reset to their defaults.": "Ersetzt die Firmware auf dem Board. Die GRBL-Einstellungen werden dabei eventuell auf die Standardwerte zurückgesetzt."
   }
 }

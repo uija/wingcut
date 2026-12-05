@@ -3,6 +3,7 @@ package view
 import (
 	"errors"
 	"log"
+	"sync/atomic"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -26,12 +27,17 @@ type setupView struct {
 	refresh    widget.Clickable
 	connect    widget.Clickable
 	disconnect widget.Clickable
+	install    widget.Clickable
 
 	conn       *grbl.Conn
 	connecting bool
 	firmware   firmware.Status
 	version    string
 	problem    string // why the last connection attempt failed
+	noGrbl     string // port where no GRBL answered last
+
+	flashing bool
+	progress atomic.Int32 // flashing progress in permille
 }
 
 func newSetupView(style *ui.Style, invalidate func(), setStatus func(string)) *setupView {
@@ -75,11 +81,60 @@ func (v *setupView) buildFields() {
 	fs.form.AddButton("refresh", &v.refresh, v.refreshPorts)
 	fs.form.AddButton("connect", &v.connect, v.startConnect)
 	fs.form.AddButton("disconnect", &v.disconnect, v.close)
-	fs.form.SetVisibleFunc("port", func() bool { return v.conn == nil && len(v.ports) > 0 })
-	fs.form.SetVisibleFunc("refresh", func() bool { return v.conn == nil && !v.connecting })
-	fs.form.SetVisibleFunc("connect", func() bool { return v.conn == nil && !v.connecting && v.port != "" })
+	fs.form.AddButton("install", &v.install, v.startFlash)
+	idle := func() bool { return v.conn == nil && !v.connecting && !v.flashing }
+	fs.form.SetVisibleFunc("port", func() bool { return idle() && len(v.ports) > 0 })
+	fs.form.SetVisibleFunc("refresh", idle)
+	fs.form.SetVisibleFunc("connect", func() bool { return idle() && v.port != "" })
 	fs.form.SetVisibleFunc("disconnect", func() bool { return v.conn != nil })
+	fs.form.SetVisibleFunc("install", v.offersFirmware)
 	v.fields = fs
+}
+
+// offersFirmware tells whether the board lacks the WingCut firmware, so
+// that installing it makes sense.
+func (v *setupView) offersFirmware() bool {
+	switch {
+	case v.connecting || v.flashing || v.port == "":
+		return false
+	case v.conn != nil:
+		return v.firmware != firmware.Current
+	}
+	return v.noGrbl == v.port
+}
+
+// startFlash writes the WingCut firmware onto the board in the background
+// and connects again afterwards.
+func (v *setupView) startFlash() {
+	port := v.port
+	if v.conn != nil {
+		// The bootloader needs the port.
+		v.conn.Close()
+		v.conn = nil
+	}
+	v.flashing, v.problem = true, ""
+	v.progress.Store(0)
+	v.setStatus(i18n.Tf("Installing the WingCut firmware on %s…", port))
+	go func() {
+		err := grbl.Flash(port, func(share float64) {
+			v.progress.Store(int32(share * 1000))
+			v.invalidate()
+		})
+		v.actions <- func() { v.flashed(port, err) }
+		v.invalidate()
+	}()
+}
+
+func (v *setupView) flashed(port string, err error) {
+	v.flashing = false
+	if err != nil {
+		v.problem = i18n.Tf("Installing the firmware on %s failed: %v", port, err)
+		v.noGrbl = port // offer to try again
+		v.setStatus(v.problem)
+		return
+	}
+	v.port = port
+	v.startConnect()
 }
 
 // startConnect opens the port in the background: the board resets and
@@ -105,10 +160,11 @@ func (v *setupView) startConnect() {
 
 func (v *setupView) connected(port string, conn *grbl.Conn, status firmware.Status, version string, err error) {
 	v.connecting = false
-	v.firmware, v.version = status, version
+	v.firmware, v.version, v.noGrbl = status, version, ""
 	switch {
 	case errors.Is(err, grbl.ErrNoGrbl):
 		// Something answers, or nothing does: either way not GRBL.
+		v.noGrbl = port
 		v.problem = i18n.Tf("No GRBL answers on %s. The board may need the WingCut firmware.", port)
 		v.setStatus(v.problem)
 		return
@@ -167,6 +223,10 @@ func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimension
 	switch {
 	case v.conn != nil:
 		children = append(children, layout.Rigid(ui.Label(style, i18n.Tf("Connected to %s", v.port)).Layout))
+	case v.flashing:
+		percent := v.progress.Load() / 10
+		children = append(children, layout.Rigid(ui.Label(style, i18n.Tf("Installing the WingCut firmware on %s: %d %%", v.port, percent)).Layout),
+			spacer(4), layout.Rigid(mutedLabel(style, i18n.T("Do not unplug the board."))))
 	case len(v.ports) == 0:
 		children = append(children, layout.Rigid(mutedLabel(style, i18n.T("No serial port found. Connect the board via USB and refresh."))))
 	default:
@@ -192,6 +252,12 @@ func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimension
 	}))
 	if line := v.firmwareLine(); line != nil {
 		children = append(children, spacer(8), layout.Rigid(line))
+	}
+	if v.fields.form.IsVisible("install") {
+		children = append(children, spacer(8),
+			layout.Rigid(ui.IconLink(style, &v.install, ui.Install, i18n.T("Install WingCut firmware")).Layout),
+			spacer(4),
+			layout.Rigid(mutedLabel(style, i18n.T("Replaces the firmware on the board. GRBL settings may be reset to their defaults."))))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
