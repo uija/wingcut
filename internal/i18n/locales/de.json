@@ -49,6 +49,20 @@
     "the camber must be between 0 and %d": "die Wölbung muss zwischen 0 und %d liegen",
     "the camber position must be between 0 and %d": "die Wölbungslage muss zwischen 0 und %d liegen",
     "a cambered airfoil needs a camber position of at least 1": "ein gewölbtes Profil braucht eine Wölbungslage von mindestens 1",
-    "the thickness must be between %d and %d": "die Dicke muss zwischen %d und %d liegen"
+    "the thickness must be between %d and %d": "die Dicke muss zwischen %d und %d liegen",
+
+    "NACA generator": "NACA-Generator",
+    "NACA generator…": "NACA-Generator…",
+    "Move the sliders or type the four digits. The previous shape stays visible in the background.": "Regler verschieben oder die vier Ziffern eintippen. Die vorherige Form bleibt im Hintergrund sichtbar.",
+    "Use this airfoil…": "Dieses Profil verwenden…",
+    "previous: %s": "vorher: %s",
+    "%d (%d %% of the chord)": "%d (%d %% der Profiltiefe)",
+    "%d %% of the chord": "%d %% der Profiltiefe",
+    "Camber": "Wölbung",
+    "Camber position": "Wölbungslage",
+    "Thickness": "Dicke",
+    "First digit: how strongly the airfoil is curved, in % of the chord. 0 means symmetric.": "Erste Ziffer: wie stark das Profil gewölbt ist, in % der Profiltiefe. 0 bedeutet symmetrisch.",
+    "Second digit: where the curve is highest, in tenths of the chord. 4 means at 40 %.": "Zweite Ziffer: wo die Wölbung am größten ist, in Zehnteln der Profiltiefe. 4 bedeutet bei 40 %.",
+    "Last two digits: the maximum thickness in % of the chord.": "Letzte zwei Ziffern: die größte Dicke in % der Profiltiefe."
   }
 }

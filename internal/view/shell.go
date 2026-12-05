@@ -41,6 +41,7 @@ type Shell struct {
 	library      *library.Library
 	airfoils     *airfoilsView
 	importDialog *importDialog
+	nacaDialog   *nacaDialog
 }
 
 // NewShell constructs the root application view.
@@ -61,7 +62,8 @@ func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell 
 	}
 	s.library = openLibrary()
 	s.importDialog = newImportDialog(s.style, s.library, invalidate, s.airfoilImported)
-	s.airfoils = newAirfoilsView(s.library, s.importDialog.Start)
+	s.nacaDialog = newNACADialog(s.style, s.importDialog.Review)
+	s.airfoils = newAirfoilsView(s.library, s.importDialog.Start, s.nacaDialog.Open)
 	s.areas = []*area{
 		{label: "Design", layout: placeholder("Design")},
 		{label: "Setup", layout: placeholder("Setup")},
@@ -83,6 +85,7 @@ func (s *Shell) buildMenu() {
 		airfoilMenu := s.menuBar.AddMenu(i18n.T("Airfoils"))
 		airfoilMenu.AddItem(i18n.T("Library"), s.showAirfoils)
 		airfoilMenu.AddItem(i18n.T("Import…"), s.importDialog.Start)
+		airfoilMenu.AddItem(i18n.T("NACA generator…"), s.nacaDialog.Open)
 	}
 
 	settingsMenu := s.menuBar.AddMenu(i18n.T("Settings"))
@@ -150,12 +153,14 @@ func (s *Shell) Layout(gtx layout.Context) layout.Dimensions {
 			)
 		}),
 		layout.Stacked(s.menuBar.LayoutOverlay),
+		layout.Expanded(s.nacaDialog.Layout),
 		layout.Expanded(s.importDialog.Layout),
 	)
 }
 
 func (s *Shell) update(gtx layout.Context) {
 	s.importDialog.Update(gtx)
+	s.nacaDialog.Update(gtx)
 	for _, a := range s.areas {
 		if a.click.Clicked(gtx) {
 			s.active = a

@@ -27,11 +27,13 @@ type airfoilsView struct {
 	loadErr  string
 
 	importClick widget.Clickable
+	nacaClick   widget.Clickable
 	onImport    func()
+	onNACA      func()
 }
 
-func newAirfoilsView(lib *library.Library, onImport func()) *airfoilsView {
-	v := &airfoilsView{library: lib, onImport: onImport}
+func newAirfoilsView(lib *library.Library, onImport func(), onNACA func()) *airfoilsView {
+	v := &airfoilsView{library: lib, onImport: onImport, onNACA: onNACA}
 	v.list.Axis = layout.Vertical
 	v.Refresh()
 	return v
@@ -75,6 +77,9 @@ func (v *airfoilsView) Update(gtx layout.Context) {
 	if v.importClick.Clicked(gtx) {
 		v.onImport()
 	}
+	if v.nacaClick.Clicked(gtx) {
+		v.onNACA()
+	}
 }
 
 func (v *airfoilsView) Layout(style *ui.Style, gtx layout.Context) layout.Dimensions {
@@ -85,6 +90,8 @@ func (v *airfoilsView) Layout(style *ui.Style, gtx layout.Context) layout.Dimens
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, ui.PageTitle(style, i18n.T("Airfoils"), gtx).Layout),
+				layout.Rigid(ui.IconLink(style, &v.nacaClick, ui.Add, i18n.T("NACA generator…")).Layout),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(16)}.Layout),
 				layout.Rigid(ui.IconLink(style, &v.importClick, ui.Open, i18n.T("Import…")).Layout),
 			)
 		}),

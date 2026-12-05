@@ -21,6 +21,10 @@ type importFile struct {
 	path   string
 	result *airfoil.Result
 	err    error
+	// generated airfoils come from a generator instead of a file and show
+	// source instead of a file name and format.
+	generated bool
+	source    string
 }
 
 // importDialog checks an airfoil file, shows it and adds it to the library
@@ -87,6 +91,13 @@ func (d *importDialog) Start() {
 	}()
 }
 
+// Review opens the dialog for an airfoil created by a generator. The user
+// still checks the shape, may change the name and has to accept it.
+func (d *importDialog) Review(a *airfoil.Airfoil, source string) {
+	d.files <- importFile{result: &airfoil.Result{Airfoil: a}, generated: true, source: source}
+	d.invalidate()
+}
+
 func parseFile(path string) (*airfoil.Result, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -108,7 +119,7 @@ func (d *importDialog) Update(gtx layout.Context) {
 		d.open = true
 		if d.parsed() {
 			name := strings.TrimSpace(file.result.Airfoil.Name)
-			if name == "" {
+			if name == "" && file.path != "" {
 				name = strings.TrimSuffix(filepath.Base(file.path), filepath.Ext(file.path))
 			}
 			d.nameEditor.SetText(name)
@@ -166,7 +177,7 @@ func (d *importDialog) Layout(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			children := []layout.FlexChild{
 				layout.Rigid(ui.HeaderLabel(style, i18n.T("Import airfoil")).Layout),
-				layout.Rigid(mutedLabel(style, filepath.Base(d.file.path))),
+				layout.Rigid(mutedLabel(style, d.sourceLabel())),
 			}
 			if d.parsed() {
 				children = append(children, d.layoutParsed()...)
@@ -183,6 +194,13 @@ func (d *importDialog) Layout(gtx layout.Context) layout.Dimensions {
 	})
 }
 
+func (d *importDialog) sourceLabel() string {
+	if d.file.generated {
+		return d.file.source
+	}
+	return filepath.Base(d.file.path)
+}
+
 func (d *importDialog) layoutParsed() []layout.FlexChild {
 	style := d.style
 	result := d.file.result
@@ -192,9 +210,11 @@ func (d *importDialog) layoutParsed() []layout.FlexChild {
 			return ui.ColoredRow(gtx, style.Palette.Window, airfoilPlot(style, result.Airfoil, true, 260).Layout)
 		}),
 		spacer(8),
-		layout.Rigid(ui.Label(style, i18n.Tf("Format: %s", result.Format)).Layout),
-		layout.Rigid(ui.Label(style, airfoilFacts(result.Airfoil)).Layout),
 	}
+	if !d.file.generated {
+		children = append(children, layout.Rigid(ui.Label(style, i18n.Tf("Format: %s", result.Format)).Layout))
+	}
+	children = append(children, layout.Rigid(ui.Label(style, airfoilFacts(result.Airfoil)).Layout))
 	for _, note := range result.Notes {
 		children = append(children, layout.Rigid(mutedLabel(style, "• "+translateMessage(note))))
 	}
