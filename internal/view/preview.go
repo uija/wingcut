@@ -3,6 +3,7 @@ package view
 import (
 	"image/color"
 	"math"
+	"slices"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -239,12 +240,15 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 	if mirrored {
 		sides = append(sides, -1)
 	}
-	rib := func(r wing.RibShape, position wing.Point3, dihedral, side float64) []airfoil.Point {
-		points := make([]airfoil.Point, len(r.Outline))
-		for i, p := range r.Outline {
+	project := func(polygon []airfoil.Point, position wing.Point3, dihedral, side float64) []airfoil.Point {
+		points := make([]airfoil.Point, len(polygon))
+		for i, p := range polygon {
 			points[i] = cam.project(ribPoint3(p, position, dihedral, side))
 		}
 		return points
+	}
+	rib := func(r wing.RibShape, position wing.Point3, dihedral, side float64) []airfoil.Point {
+		return project(r.Outline, position, dihedral, side)
 	}
 	for _, side := range sides {
 		for i, s := range shapes {
@@ -272,9 +276,52 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 					Width: width,
 				})
 			}
+			// Cutouts: the polygons at both ribs correspond point by
+			// point, so their corners are joined along the span.
+			for k := range min(len(s.Start.Cutouts), len(s.End.Cutouts)) {
+				a := project(s.Start.Cutouts[k], s.StartPosition, s.Dihedral, side)
+				b := project(s.End.Cutouts[k], s.EndPosition, s.Dihedral, side)
+				contours = append(contours,
+					plot.Contour{Points: a, Color: c, Width: width, Closed: true},
+					plot.Contour{Points: b, Color: c, Width: width, Closed: true},
+				)
+				if len(a) != len(b) {
+					continue
+				}
+				for _, j := range corners(s.Start.Cutouts[k]) {
+					contours = append(contours, plot.Contour{Points: []airfoil.Point{a[j], b[j]}, Color: c, Width: width})
+				}
+			}
 		}
 	}
 	return plot.View{Contours: contours, Extent: sphereExtent(shapes, mirrored, cam)}
+}
+
+// corners returns the indices of the polygon points closest to the four
+// corners of its bounding box: the corners of rectangles and channels and
+// four points around circles.
+func corners(polygon []airfoil.Point) []int {
+	if len(polygon) == 0 {
+		return nil
+	}
+	lo, hi := polygon[0], polygon[0]
+	for _, p := range polygon {
+		lo = airfoil.Point{X: min(lo.X, p.X), Y: min(lo.Y, p.Y)}
+		hi = airfoil.Point{X: max(hi.X, p.X), Y: max(hi.Y, p.Y)}
+	}
+	var result []int
+	for _, corner := range []airfoil.Point{{X: lo.X, Y: hi.Y}, {X: hi.X, Y: hi.Y}, {X: hi.X, Y: lo.Y}, {X: lo.X, Y: lo.Y}} {
+		best := 0
+		for i, p := range polygon {
+			if math.Hypot(p.X-corner.X, p.Y-corner.Y) < math.Hypot(polygon[best].X-corner.X, polygon[best].Y-corner.Y) {
+				best = i
+			}
+		}
+		if !slices.Contains(result, best) {
+			result = append(result, best)
+		}
+	}
+	return result
 }
 
 // sphereExtent returns points enclosing the wing from every viewing angle,

@@ -2,6 +2,7 @@ package view
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/uija/wingcut/internal/airfoil"
@@ -75,8 +76,22 @@ func TestWireframeHasRibsAndSpanLines(t *testing.T) {
 	shapes := testShapes(t)
 	view := wireframeView(&ui.Style{}, shapes, true, 0, newCamera(-25, 20))
 	perSection := 2 + 2*len(stationFractions) + 1
-	if len(view.Contours) != 2*len(shapes)*perSection {
+	// Section 1 has one round cutout: two circles and four corner lines.
+	perCutout := 2 + 4
+	if len(view.Contours) != 2*(len(shapes)*perSection+perCutout) {
 		t.Fatalf("%d contours", len(view.Contours))
+	}
+}
+
+func TestCornersOfCutouts(t *testing.T) {
+	rect := []airfoil.Point{{X: 0, Y: 2}, {X: 8, Y: 2}, {X: 8, Y: 0}, {X: 0, Y: 0}}
+	if got := corners(rect); !slices.Equal(got, []int{0, 1, 2, 3}) {
+		t.Fatalf("rectangle corners %v", got)
+	}
+	shapes := testShapes(t)
+	circle := shapes[0].Start.Cutouts[0]
+	if got := corners(circle); len(got) != 4 {
+		t.Fatalf("circle corners %v", got)
 	}
 }
 

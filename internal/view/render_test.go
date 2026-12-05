@@ -32,10 +32,11 @@ func TestRenderPreviews(t *testing.T) {
 	st.Theme = material.NewTheme()
 	shapes := testShapes(t)
 	views := map[string]plot.View{
-		"ribs0.png":     ribView(st, shapes, 0),
-		"ribs1.png":     ribView(st, shapes, 1),
-		"planform.png":  planformView(st, shapes, true, 1),
-		"wireframe.png": wireframeView(st, shapes, true, 1, newCamera(-25, 20)),
+		"ribs0.png":          ribView(st, shapes, 0),
+		"ribs1.png":          ribView(st, shapes, 1),
+		"planform.png":       planformView(st, shapes, true, 1),
+		"wireframe.png":      wireframeView(st, shapes, true, 1, newCamera(-25, 20)),
+		"wireframe-span.png": wireframeView(st, shapes, false, 1, newCamera(-70, 15)),
 	}
 	for name, v := range views {
 		size := image.Pt(900, 500)
