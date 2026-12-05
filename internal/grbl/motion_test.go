@@ -17,7 +17,8 @@ func TestJogStatusAndCancel(t *testing.T) {
 	fake := &fakeGrbl{answers: wingcutAnswers}
 	c := startFake(t, fake)
 	c.waitWelcome(time.Second, time.Second)
-	if state, err := c.Status(time.Second); err != nil || state != "Idle" {
+	if r, err := c.Status(time.Second); err != nil || r.State != "Idle" {
+		state := r.State
 		t.Fatalf("state %q, %v", state, err)
 	}
 	if err := c.Jog(2, -10, 500); err != nil {
@@ -26,13 +27,15 @@ func TestJogStatusAndCancel(t *testing.T) {
 	if fake.received[0] != "$J=G91 G21 U-10.000 F500.000" {
 		t.Fatalf("sent %q", fake.received[0])
 	}
-	if state, _ := c.Status(time.Second); state != "Jog" {
+	if r, _ := c.Status(time.Second); r.State != "Jog" {
+		state := r.State
 		t.Fatalf("state %q", state)
 	}
 	if err := c.CancelJog(); err != nil {
 		t.Fatal(err)
 	}
-	if state, _ := c.Status(time.Second); state != "Idle" {
+	if r, _ := c.Status(time.Second); r.State != "Idle" {
+		state := r.State
 		t.Fatalf("state %q after cancel", state)
 	}
 	if err := c.Jog(4, 1, 1); err == nil {
@@ -51,5 +54,30 @@ func TestApplyWritesOnlyChanges(t *testing.T) {
 	want := []string{"$3=2", "$101=81.250"}
 	if written != 2 || !slices.Equal(fake.received, want) {
 		t.Fatalf("wrote %d: %v", written, fake.received)
+	}
+}
+
+func TestParseReport(t *testing.T) {
+	for line, want := range map[string]Report{
+		"<Idle|MPos:0.000,0.000,0.000,0.000|FS:0,0>":        {State: "Idle"},
+		"<Alarm|MPos:0,0,0,0|FS:0,0|Pn:XV>":                 {State: "Alarm", Limits: "XV"},
+		"<Hold:0|MPos:0,0,0,0|FS:0,0|Pn:PUH>":               {State: "Hold:0", Limits: "U"},
+		"<Jog|MPos:1,2,3,4|Bf:15,127|FS:300,0|WCO:0,0,0,0>": {State: "Jog"},
+	} {
+		if got := ParseReport(line); got != want {
+			t.Errorf("%s: got %+v", line, got)
+		}
+	}
+}
+
+func TestUnlockResetsFirst(t *testing.T) {
+	fake := &fakeGrbl{answers: wingcutAnswers}
+	c := startFake(t, fake)
+	c.waitWelcome(time.Second, time.Second)
+	if err := c.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.received) != 1 || fake.received[0] != "$X" {
+		t.Fatalf("sent %v", fake.received)
 	}
 }

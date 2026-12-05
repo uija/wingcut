@@ -25,24 +25,46 @@ func (c *Conn) write(data []byte) error {
 	return err
 }
 
-// Status asks for a status report and returns the machine state, e.g.
-// "Idle", "Jog", "Run", "Hold:0" or "Alarm".
-func (c *Conn) Status(timeout time.Duration) (string, error) {
+// Report is a status report.
+type Report struct {
+	// State is e.g. "Idle", "Jog", "Run", "Hold:0" or "Alarm".
+	State string
+	// Limits are the letters of the axes whose limit switch is triggered.
+	Limits string
+}
+
+// ParseReport reads a report such as "<Idle|MPos:0,0,0,0|FS:0,0|Pn:XU>".
+func ParseReport(line string) Report {
+	fields := strings.Split(strings.Trim(line, "<>"), "|")
+	r := Report{State: fields[0]}
+	for _, f := range fields[1:] {
+		if pins, ok := strings.CutPrefix(f, "Pn:"); ok {
+			for _, p := range pins {
+				if strings.ContainsRune(firmware.Axes, p) {
+					r.Limits += string(p)
+				}
+			}
+		}
+	}
+	return r
+}
+
+// Status asks for a status report.
+func (c *Conn) Status(timeout time.Duration) (Report, error) {
 	select {
 	case <-c.reports: // drop an old report
 	default:
 	}
 	if err := c.write([]byte{realtimeStatus}); err != nil {
-		return "", err
+		return Report{}, err
 	}
 	select {
 	case report := <-c.reports:
-		state, _, _ := strings.Cut(strings.Trim(report, "<>"), "|")
-		return state, nil
+		return ParseReport(report), nil
 	case <-c.gone:
-		return "", ErrClosed
+		return Report{}, ErrClosed
 	case <-time.After(timeout):
-		return "", ErrTimeout
+		return Report{}, ErrTimeout
 	}
 }
 
@@ -63,8 +85,12 @@ func (c *Conn) CancelJog() error {
 	return c.write([]byte{realtimeJogCancel})
 }
 
-// Unlock leaves the alarm state ($X).
+// Unlock leaves the alarm state: a soft reset first, which GRBL needs after
+// a hard limit was hit, then $X.
 func (c *Conn) Unlock() error {
+	if err := c.Reset(); err != nil {
+		return err
+	}
 	_, err := c.Command("$X", 2*time.Second)
 	return err
 }
@@ -105,4 +131,18 @@ func sameValue(a, b string) bool {
 
 func decimal(v float64) string {
 	return strconv.FormatFloat(v, 'f', 3, 64)
+}
+
+// Reset sends a soft reset (Ctrl-X) and waits for GRBL to greet again. It
+// stops any motion; GRBL keeps its settings but forgets the position.
+func (c *Conn) Reset() error {
+	c.command.Lock()
+	defer c.command.Unlock()
+	if err := c.write([]byte{0x18}); err != nil {
+		return err
+	}
+	if !c.awaitWelcome(3 * time.Second) {
+		return ErrTimeout
+	}
+	return nil
 }

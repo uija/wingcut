@@ -197,6 +197,10 @@ func (v *setupView) connected(port string, conn *grbl.Conn, status firmware.Stat
 	}
 	v.conn = conn
 	v.setStatus(i18n.Tf("Connected to %s.", port))
+	v.motion.report = grbl.Report{}
+	if status == firmware.Current {
+		go v.pollStatus(conn)
+	}
 	go func() {
 		<-conn.Gone()
 		v.actions <- func() {

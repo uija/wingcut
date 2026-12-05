@@ -17,7 +17,7 @@ import (
 )
 
 // motionTest moves single axes with the values of the selected profile, so
-// the user can check distance and direction on the machine.
+// the user can check distance, direction and limit switches on the machine.
 type motionTest struct {
 	distance float64 // mm
 	feed     float64 // mm/min
@@ -27,7 +27,11 @@ type motionTest struct {
 
 	moving    bool
 	cancelled atomic.Bool
-	state     string // machine state of the last status report
+	accepted  time.Time   // when GRBL accepted the current jog
+	report    grbl.Report // the latest status report
+	// unprotected means the current jog runs with hard limits off, to move
+	// away from a triggered limit switch.
+	unprotected bool
 }
 
 // canMove tells whether the board is ready for the motion test.
@@ -50,7 +54,7 @@ func (v *setupView) motionFields(fs *fieldSet) {
 	fs.form.AddButton("unlock", &m.unlock, v.startUnlock)
 	fs.form.SetVisibleFunc("stop", func() bool { return v.canMove() && m.moving })
 	fs.form.SetVisibleFunc("unlock", func() bool {
-		return v.canMove() && !m.moving && strings.HasPrefix(m.state, "Alarm")
+		return v.canMove() && !m.moving && strings.HasPrefix(m.report.State, "Alarm")
 	})
 }
 
@@ -58,21 +62,67 @@ func jogID(axis, direction int) string {
 	return "jog_" + string(machine.AxisNames[axis]) + []string{"-", "+"}[direction]
 }
 
-// startJog writes the profile's motion settings to the controller, moves
-// the axis and follows the motion until it ends.
+// pollStatus asks for status reports while conn is open, so the machine
+// state and the limit switches show live.
+func (v *setupView) pollStatus(conn *grbl.Conn) {
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-conn.Gone():
+			return
+		case <-ticker.C:
+		}
+		asked := time.Now()
+		report, err := conn.Status(time.Second)
+		if err != nil {
+			continue // closed: noticed above; no answer: ask again
+		}
+		v.actions <- func() { v.reported(conn, report, asked) }
+		v.invalidate()
+	}
+}
+
+// reported takes a status report asked for at the given time. A jog ends
+// with the first report asked after GRBL accepted it that no longer shows
+// motion; earlier reports may predate the jog.
+func (v *setupView) reported(conn *grbl.Conn, report grbl.Report, asked time.Time) {
+	if v.conn != conn {
+		return
+	}
+	m := &v.motion
+	m.report = report
+	if m.moving && !m.accepted.IsZero() && asked.After(m.accepted) && report.State != "Jog" && report.State != "Run" {
+		m.moving = false
+	}
+}
+
+// startJog writes the profile's motion settings to the controller and
+// moves the axis. The status reports tell when the motion ends.
 func (v *setupView) startJog(axis int, sign float64) {
 	m := &v.motion
 	if !v.canMove() || m.moving {
 		return
 	}
 	conn, settings := v.conn, v.profile.MotionSettings()
+	// A triggered switch would stop any move at once, also the one away
+	// from it: that move runs without hard limits.
+	m.unprotected = m.report.Limits != "" && settings[21] == "1"
+	if m.unprotected {
+		settings[21] = "0"
+	}
 	distance, feed := sign*m.distance, m.feed
-	m.moving, m.state = true, ""
+	m.moving, m.accepted = true, time.Time{}
 	m.cancelled.Store(false)
 	go func() {
-		err := v.jog(conn, settings, axis, distance, feed)
+		sent, err := v.jog(conn, settings, axis, distance, feed)
+		accepted := time.Now()
 		v.actions <- func() {
-			m.moving = false
+			if err != nil || !sent {
+				m.moving = false
+			} else {
+				m.accepted = accepted
+			}
 			if err != nil {
 				v.setStatus(motionProblem(err))
 			}
@@ -81,37 +131,24 @@ func (v *setupView) startJog(axis int, sign float64) {
 	}()
 }
 
-func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axis int, distance, feed float64) error {
-	m := &v.motion
+// jog sends the settings and the motion; sent is false if the user stopped
+// before the motion was sent.
+func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axis int, distance, feed float64) (sent bool, err error) {
 	written, err := conn.Apply(settings)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if written > 0 {
 		v.actions <- func() { v.setStatus(i18n.Tf("%d settings sent to the controller.", written)) }
 	}
-	if m.cancelled.Load() {
-		return nil
+	if v.motion.cancelled.Load() {
+		return false, nil
 	}
-	if err := conn.Jog(axis, distance, feed); err != nil {
-		return err
-	}
-	for {
-		state, err := conn.Status(time.Second)
-		if err != nil {
-			return err
-		}
-		v.actions <- func() { m.state = state }
-		v.invalidate()
-		if state != "Jog" && state != "Run" {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	return true, conn.Jog(axis, distance, feed)
 }
 
-// stopMotion cancels the jog at once. It does not wait for the background
-// work, which then sees the machine come to rest.
+// stopMotion cancels the jog at once. The status reports then show the
+// machine come to rest.
 func (v *setupView) stopMotion() {
 	v.motion.cancelled.Store(true)
 	if v.conn == nil {
@@ -128,9 +165,7 @@ func (v *setupView) startUnlock() {
 	conn := v.conn
 	go func() {
 		err := conn.Unlock()
-		state, _ := conn.Status(time.Second)
 		v.actions <- func() {
-			v.motion.state = state
 			if err != nil {
 				v.setStatus(motionProblem(err))
 			}
@@ -138,7 +173,6 @@ func (v *setupView) startUnlock() {
 		v.invalidate()
 	}()
 }
-
 func motionProblem(err error) string {
 	var ce *grbl.CommandError
 	if errors.As(err, &ce) {
@@ -183,8 +217,17 @@ func (v *setupView) motionRows(style *ui.Style) []layout.FlexChild {
 			}))
 		}
 	}
-	if m.state != "" {
-		children = append(children, spacer(8), motionRow(style, i18n.T("Machine state"), ui.Label(style, m.state).Layout))
+	if m.report.State != "" {
+		children = append(children, spacer(8), motionRow(style, i18n.T("Machine state"), ui.Label(style, m.report.State).Layout))
+		limits := mutedLabel(style, i18n.T("none triggered"))
+		if m.report.Limits != "" {
+			limits = ui.ColorLabel(style.Palette.No, ui.Label(style, spaced(m.report.Limits))).Layout
+		}
+		children = append(children, motionRow(style, i18n.T("Limit switches"), limits))
+	}
+	if m.report.Limits != "" && v.profile.MotionSettings()[21] == "1" && !m.moving {
+		children = append(children, layout.Rigid(ui.ColorLabel(style.Palette.No, ui.Label(style,
+			i18n.T("A limit switch is triggered. The next move runs without limit switch protection: move away from the switch."))).Layout))
 	}
 	if v.fields.form.IsVisible("unlock") {
 		children = append(children,
@@ -215,4 +258,9 @@ func motionRow(style *ui.Style, label string, content layout.Widget) layout.Flex
 func (v *setupView) fieldWidget(id string) layout.Widget {
 	f := v.fields.get(id)
 	return func(gtx layout.Context) layout.Dimensions { return f.layout(v.style, gtx) }
+}
+
+// spaced puts spaces between axis letters: "XU" becomes "X U".
+func spaced(letters string) string {
+	return strings.Join(strings.Split(letters, ""), " ")
 }

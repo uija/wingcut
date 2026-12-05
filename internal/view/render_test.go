@@ -172,7 +172,7 @@ func TestRenderSetup(t *testing.T) {
 	conn := grbl.Attach(app)
 	defer conn.Close()
 	setup.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
-	setup.motion.state = "Idle"
+	setup.motion.report = grbl.Report{State: "Idle", Limits: "V"}
 	renderShell(t, shell, filepath.Join(out, "setup-connected.png"))
 }
 
