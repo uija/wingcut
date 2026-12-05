@@ -38,6 +38,10 @@ type SectionShape struct {
 	// of both ribs; dihedral is applied, sweep is part of the rib x.
 	StartPosition, EndPosition Point3
 	Dihedral                   float64
+	// CoreStart and CoreEnd are the faces of the foam core, inset from
+	// Start and End by the glued ribs; without ribs they equal them.
+	CoreStart, CoreEnd                 RibShape
+	CoreStartPosition, CoreEndPosition Point3
 }
 
 // Shape computes all ribs of the wing.
@@ -81,16 +85,69 @@ func (w *Wing) Shape(src AirfoilSource) ([]SectionShape, error) {
 		}
 
 		startCutouts, endCutouts := sectionCutouts(s, start, end, startShaped, endShaped)
-		shapes[i] = SectionShape{
+		shape := SectionShape{
 			Start:         placeRib(startShaped, start.Chord, startCutouts, leadingEdge, twist, s.TwistPivot),
 			End:           placeRib(endShaped, end.Chord, endCutouts, endLeadingEdge, endTwist, s.TwistPivot),
 			StartPosition: position,
 			EndPosition:   endPosition,
 			Dihedral:      s.Dihedral,
 		}
+		// The rib the wire cuts at fraction f of the section.
+		ribAt := func(f float64) (RibShape, Point3, error) {
+			r, err := splitRib(start, end, f, cachedSource(load))
+			if err != nil {
+				return RibShape{}, Point3{}, err
+			}
+			shaped, err := ribAirfoil(r, load)
+			if err != nil {
+				return RibShape{}, Point3{}, err
+			}
+			at := Point3{
+				Y: position.Y + f*(endPosition.Y-position.Y),
+				Z: position.Z + f*(endPosition.Z-position.Z),
+			}
+			rib := placeRib(shaped, r.Chord, nil, leadingEdge+f*s.Sweep, twist+f*s.Twist, s.TwistPivot)
+			// The wire joins the placed cutouts of both ribs in a straight
+			// line, so interpolating them is exact, twist included.
+			rib.Cutouts = make([][]airfoil.Point, len(shape.Start.Cutouts))
+			for k := range shape.Start.Cutouts {
+				rib.Cutouts[k] = lerpPolygon(shape.Start.Cutouts[k], shape.End.Cutouts[k], f)
+			}
+			return rib, at, nil
+		}
+		shape.CoreStart, shape.CoreStartPosition = shape.Start, shape.StartPosition
+		shape.CoreEnd, shape.CoreEndPosition = shape.End, shape.EndPosition
+		if s.InnerRib > 0 {
+			if shape.CoreStart, shape.CoreStartPosition, err = ribAt(s.InnerRib / s.Span); err != nil {
+				return nil, err
+			}
+		}
+		if s.OuterRib > 0 {
+			if shape.CoreEnd, shape.CoreEndPosition, err = ribAt(1 - s.OuterRib/s.Span); err != nil {
+				return nil, err
+			}
+		}
+		shapes[i] = shape
 		leadingEdge, twist, position = endLeadingEdge, endTwist, endPosition
 	}
 	return shapes, nil
+}
+
+// cachedSource adapts a loading function to AirfoilSource.
+type cachedSource func(string) (*airfoil.Airfoil, error)
+
+func (c cachedSource) Load(name string) (*airfoil.Airfoil, error) { return c(name) }
+
+// lerpPolygon interpolates two polygons that correspond point by point.
+func lerpPolygon(a, b []airfoil.Point, f float64) []airfoil.Point {
+	if len(a) != len(b) {
+		return a
+	}
+	result := make([]airfoil.Point, len(a))
+	for i := range a {
+		result[i] = airfoil.Point{X: a[i].X + f*(b[i].X-a[i].X), Y: a[i].Y + f*(b[i].Y-a[i].Y)}
+	}
+	return result
 }
 
 // ribAirfoil returns the normalized airfoil of r with its thickness, or

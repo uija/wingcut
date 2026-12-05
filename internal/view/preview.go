@@ -224,6 +224,22 @@ func planformView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, se
 				{X: y0, Y: -(s.Start.LeadingEdge + s.Start.Chord)},
 			}
 			contours = append(contours, plot.Contour{Points: outline, Color: c, Width: width, Closed: true})
+			// Glued ribs: a line across the chord where the core ends.
+			for _, core := range []struct {
+				rib wing.RibShape
+				at  float64
+				end bool
+			}{{s.CoreStart, s.CoreStartPosition.Y, s.CoreStartPosition != s.StartPosition}, {s.CoreEnd, s.CoreEndPosition.Y, s.CoreEndPosition != s.EndPosition}} {
+				if !core.end {
+					continue
+				}
+				y := side * core.at
+				contours = append(contours, plot.Contour{
+					Points: []airfoil.Point{{X: y, Y: -core.rib.LeadingEdge}, {X: y, Y: -(core.rib.LeadingEdge + core.rib.Chord)}},
+					Color:  ribColor(style, i == selected),
+					Width:  width,
+				})
+			}
 			for j := range s.Start.Cutouts {
 				start := centerOf(s.Start.Cutouts[j])
 				end := centerOf(s.End.Cutouts[j])
@@ -335,9 +351,24 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 					contours = append(contours, plot.Contour{Points: []airfoil.Point{a[j], b[j]}, Color: cut, Width: width})
 				}
 			}
+			// Glued ribs: the core faces next to the section's ends.
+			if s.CoreStartPosition != s.StartPosition {
+				contours = append(contours, plot.Contour{Points: rib(s.CoreStart, s.CoreStartPosition, s.Dihedral, side), Color: ribColor(style, i == selected), Width: width, Closed: true})
+			}
+			if s.CoreEndPosition != s.EndPosition {
+				contours = append(contours, plot.Contour{Points: rib(s.CoreEnd, s.CoreEndPosition, s.Dihedral, side), Color: ribColor(style, i == selected), Width: width, Closed: true})
+			}
 		}
 	}
 	return plot.View{Contours: contours, Extent: sphereExtent(shapes, mirrored, cam)}
+}
+
+// ribColor marks glued ribs.
+func ribColor(style *ui.Style, selected bool) color.NRGBA {
+	if selected {
+		return style.Palette.Yes
+	}
+	return faded(style.Palette.Yes, 150)
 }
 
 // corners returns the indices of the polygon points closest to the four

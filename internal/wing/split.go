@@ -13,6 +13,7 @@ var ErrSplitPosition = errors.New("the split position must be inside the section
 // Split divides section i at the distance at (mm along the span from the
 // section's start) into two sections that together keep the geometry:
 // chord, sweep, twist and airfoil change linearly as the wire cuts them.
+// Glued ribs stay at the ends of the original section.
 // The new rib between both is a blend if the section's ribs use different
 // airfoils. Joiners stay in the first part only, since a straight rod
 // cannot restart in the second; it reports how many were not copied.
@@ -21,7 +22,7 @@ func (w *Wing) Split(i int, at float64, src AirfoilSource) (droppedJoiners int, 
 		return 0, ErrSplitPosition
 	}
 	s := w.Sections[i]
-	if at <= 0 || at >= s.Span {
+	if at <= s.InnerRib || at >= s.Span-s.OuterRib {
 		return 0, ErrSplitPosition
 	}
 	f := at / s.Span
@@ -33,6 +34,8 @@ func (w *Wing) Split(i int, at float64, src AirfoilSource) (droppedJoiners int, 
 	first, second := s, s
 	first.Span, second.Span = at, s.Span-at
 	first.End = middle
+	// The glued ribs stay at the outer ends of the original section.
+	first.OuterRib, second.InnerRib = 0, 0
 	first.Sweep, second.Sweep = s.Sweep*f, s.Sweep*(1-f)
 	first.Twist, second.Twist = s.Twist*f, s.Twist*(1-f)
 	first.Cutouts = slices.Clone(s.Cutouts)

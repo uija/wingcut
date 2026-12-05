@@ -89,6 +89,11 @@ type Section struct {
 	// degrees, absolute rather than relative to the previous section.
 	Dihedral float64  `json:"dihedral"`
 	Cutouts  []Cutout `json:"cutouts"`
+	// InnerRib and OuterRib are the thicknesses (mm) of ribs glued to the
+	// start and the end of the section. The surface stays the same; the
+	// foam core gets shorter by them.
+	InnerRib float64 `json:"inner_rib,omitempty"`
+	OuterRib float64 `json:"outer_rib,omitempty"`
 }
 
 // New returns a wing with one section as a starting point.
@@ -135,6 +140,11 @@ func (w *Wing) Validate() error {
 		}
 		if s.Dihedral <= -90 || s.Dihedral >= 90 {
 			check(&Error{Section: i, Message: msg("the dihedral must be between -90° and 90°")})
+		}
+		if s.InnerRib < 0 || s.OuterRib < 0 {
+			check(&Error{Section: i, Message: msg("rib thicknesses must not be negative")})
+		} else if s.Span > 0 && s.InnerRib+s.OuterRib >= s.Span {
+			check(&Error{Section: i, Message: msg("the ribs leave no room for the core")})
 		}
 		check(validateRib(s.End, i, false))
 		for j, c := range s.Cutouts {

@@ -227,6 +227,8 @@ func (d *designView) buildEditor() {
 	fs.number("twist", "Twist", i18n.T("°, end relative to start, nose up positive"), &s.Twist, d.changed)
 	fs.number("pivot", "Twist pivot", i18n.T("% of the chord"), &s.TwistPivot, d.changed)
 	fs.number("dihedral", "Dihedral", i18n.T("°, against the horizontal"), &s.Dihedral, d.changed)
+	fs.number("inner_rib", "Inner rib", i18n.T("mm, glued to the start, 0 = none"), &s.InnerRib, d.changed)
+	fs.number("outer_rib", "Outer rib", i18n.T("mm, glued to the end, 0 = none"), &s.OuterRib, d.changed)
 	d.splitAt = math.Round(s.Span / 2)
 	fs.number("split_at", "Split at", i18n.T("mm from the start of the section"), &d.splitAt, func() {})
 	fs.form.AddButton("split", &d.split, d.splitSection)
@@ -536,6 +538,9 @@ func (d *designView) layoutEditor(gtx layout.Context) layout.Dimensions {
 			children = append(children, d.mixRow(section.End))
 		}
 		children = append(children, d.editor.rows(style, "chord", "thickness", "sweep", "twist", "pivot", "dihedral")...)
+		children = append(children, spacer(12), layout.Rigid(ui.HeaderLabel(style, i18n.T("Glued ribs")).Layout),
+			layout.Rigid(mutedLabel(style, i18n.T("The surface stays the same, the foam core gets shorter by the rib thickness."))))
+		children = append(children, d.editor.rows(style, "inner_rib", "outer_rib")...)
 		children = append(children, spacer(12), layout.Rigid(ui.HeaderLabel(style, i18n.T("Split")).Layout),
 			layout.Rigid(mutedLabel(style, i18n.T("Divides the section in two without changing the surface, e.g. to give one part a joiner."))))
 		children = append(children, d.editor.rows(style, "split_at")...)
