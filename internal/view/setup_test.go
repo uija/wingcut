@@ -161,3 +161,11 @@ func TestJogPadAxes(t *testing.T) {
 		}
 	}
 }
+
+func TestAxesName(t *testing.T) {
+	for want, axes := range map[string][]int{"X": {0}, "YV": {1, 3}, "all axes": allAxes} {
+		if got := axesName(axes); got != want {
+			t.Errorf("%v: got %q", axes, got)
+		}
+	}
+}

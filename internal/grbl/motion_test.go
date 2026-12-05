@@ -44,6 +44,34 @@ func TestJogStatusAndCancel(t *testing.T) {
 	}
 }
 
+func TestZeroPoint(t *testing.T) {
+	answers := map[string][]string{"$#": {"[G54:1.000,0.000,0.000,0.000]", "[G55:0.000,0.000,0.000,0.000]", "[G92:5.000,0.000,0.000,0.000]", "ok"}}
+	fake := &fakeGrbl{answers: answers}
+	c := startFake(t, fake)
+	c.waitWelcome(time.Second, time.Second)
+	if err := c.ClearZero(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetZero([]int{1, 3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.JogToZero([]int{0, 1, 2, 3}, 100); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"G10 L2 P1 X0.000 Y0.000 U0.000 V0.000", "G92.1", "G92 Y0.000 V0.000", "$J=G90 G21 X0.000 Y0.000 U0.000 V0.000 F200.000"}
+	if !slices.Equal(fake.received, want) {
+		t.Fatalf("sent %q", fake.received)
+	}
+	// G54 already 0: the EEPROM is left alone.
+	answers["$#"][0] = "[G54:0.000,0.000,0.000,0.000]"
+	fake = &fakeGrbl{answers: answers}
+	c = startFake(t, fake)
+	c.waitWelcome(time.Second, time.Second)
+	if err := c.ClearZero(); err != nil || !slices.Equal(fake.received, []string{"G92.1"}) {
+		t.Fatalf("sent %q, %v", fake.received, err)
+	}
+}
+
 // Both towers together move each at the given feed.
 func TestJogAxesTogether(t *testing.T) {
 	fake := &fakeGrbl{answers: wingcutAnswers}

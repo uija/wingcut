@@ -103,15 +103,70 @@ func (c *Conn) Jog(axis int, distance, feed float64) error {
 // GRBL's feed is that of the combined motion, so it is raised by √n for n
 // axes: a tower then moves as fast alone as together with the other.
 func (c *Conn) JogAxes(axes []int, distance, feed float64) error {
-	command := "$J=G91 G21"
+	return c.jog("G91", axes, distance, feed)
+}
+
+// JogToZero moves the axes to the zero point at about feed mm/min (see
+// JogAxes). Like any jog, CancelJog stops it.
+func (c *Conn) JogToZero(axes []int, feed float64) error {
+	return c.jog("G90", axes, 0, feed)
+}
+
+// jog sends a jog motion in the given distance mode: G91 relative, G90 to
+// the position value in work coordinates.
+func (c *Conn) jog(mode string, axes []int, value, feed float64) error {
+	words, err := axisWords(axes, value)
+	if err != nil {
+		return err
+	}
+	command := "$J=" + mode + " G21" + words + " F" + decimal(feed*math.Sqrt(float64(len(axes))))
+	_, err = c.Command(command, 2*time.Second)
+	return err
+}
+
+// axisWords writes " X<value> U<value>" for the axes.
+func axisWords(axes []int, value float64) (string, error) {
+	words := ""
 	for _, axis := range axes {
 		if axis < 0 || axis >= len(firmware.Axes) {
-			return fmt.Errorf("no axis %d", axis)
+			return "", fmt.Errorf("no axis %d", axis)
 		}
-		command += fmt.Sprintf(" %c%s", firmware.Axes[axis], decimal(distance))
+		words += fmt.Sprintf(" %c%s", firmware.Axes[axis], decimal(value))
 	}
-	command += " F" + decimal(feed*math.Sqrt(float64(len(axes))))
-	_, err := c.Command(command, 2*time.Second)
+	return words, nil
+}
+
+// SetZero makes the current position the zero point of the axes. It uses
+// G92, which GRBL keeps only in memory: the zero point is gone after the
+// board was off, when the towers may have been moved by hand.
+func (c *Conn) SetZero(axes []int) error {
+	words, err := axisWords(axes, 0)
+	if err != nil {
+		return err
+	}
+	_, err = c.Command("G92"+words, 2*time.Second)
+	return err
+}
+
+// ClearZero forgets any zero point: the G92 offset, and an offset in the
+// stored work coordinates G54, which only an earlier program can have
+// written. G54 is written only when it is not 0 already, as it lives in
+// the EEPROM.
+func (c *Conn) ClearZero() error {
+	lines, err := c.Command("$#", 2*time.Second)
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		values, ok := strings.CutPrefix(strings.Trim(line, "[]"), "G54:")
+		if ok && parseAxes(values) != [4]float64{} {
+			words, _ := axisWords([]int{0, 1, 2, 3}, 0)
+			if _, err := c.Command("G10 L2 P1"+words, 2*time.Second); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = c.Command("G92.1", 2*time.Second)
 	return err
 }
 

@@ -62,7 +62,7 @@ func (f *fakeGrbl) run() {
 			line = line[:0]
 			if answer, ok := f.answers[command]; ok {
 				f.say(answer...)
-			} else if strings.HasPrefix(command, "$") {
+			} else if strings.HasPrefix(command, "$") || strings.HasPrefix(command, "G") {
 				f.received = append(f.received, command)
 				if strings.HasPrefix(command, "$J=") {
 					f.state = "Jog"

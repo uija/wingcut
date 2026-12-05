@@ -143,7 +143,7 @@ func TestRenderShell(t *testing.T) {
 // TestRenderSetup writes the control and setup areas after a failed
 // connection attempt (control.png, setup.png) and while connected to a
 // board with the WingCut firmware (setup-connected.png,
-// control-connected.png).
+// control-connected.png, control-connected-lower.png).
 func TestRenderSetup(t *testing.T) {
 	out := os.Getenv("RENDER_DIR")
 	if out == "" {
@@ -180,6 +180,9 @@ func TestRenderSetup(t *testing.T) {
 	renderShell(t, shell, filepath.Join(out, "setup-connected.png"))
 	shell.active = shell.areas[2]
 	renderShell(t, shell, filepath.Join(out, "control-connected.png"))
+	// The lower part: zero point and homing.
+	setup.controlList.Position.First = 14
+	renderShell(t, shell, filepath.Join(out, "control-connected-lower.png"))
 }
 
 func renderShell(t *testing.T, shell *Shell, file string) {

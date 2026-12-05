@@ -112,6 +112,12 @@ func (v *setupView) reported(conn *grbl.Conn, report grbl.Report, asked time.Tim
 // moves the axes together by distance mm at feed mm/min. The status
 // reports tell when the motion ends.
 func (v *setupView) startJog(axes []int, distance, feed float64) {
+	v.startMotion(func(c *grbl.Conn) error { return c.JogAxes(axes, distance, feed) })
+}
+
+// startMotion writes the profile's motion settings to the controller and
+// sends the jog motion move.
+func (v *setupView) startMotion(move func(*grbl.Conn) error) {
 	m := &v.motion
 	if !v.canMove() || m.moving {
 		return
@@ -126,7 +132,7 @@ func (v *setupView) startJog(axes []int, distance, feed float64) {
 	m.moving, m.accepted = true, time.Time{}
 	m.cancelled.Store(false)
 	go func() {
-		sent, err := v.jog(conn, settings, axes, distance, feed)
+		sent, err := v.jog(conn, settings, move)
 		accepted := time.Now()
 		v.actions <- func() {
 			if err != nil || !sent {
@@ -144,7 +150,7 @@ func (v *setupView) startJog(axes []int, distance, feed float64) {
 
 // jog sends the settings and the motion; sent is false if the user stopped
 // before the motion was sent.
-func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axes []int, distance, feed float64) (sent bool, err error) {
+func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, move func(*grbl.Conn) error) (sent bool, err error) {
 	written, err := conn.Apply(settings)
 	if err != nil {
 		return false, err
@@ -155,7 +161,7 @@ func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axes []int, di
 	if v.motion.cancelled.Load() {
 		return false, nil
 	}
-	return true, conn.JogAxes(axes, distance, feed)
+	return true, move(conn)
 }
 
 // stopMotion cancels the jog at once. The status reports then show the

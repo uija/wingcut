@@ -54,6 +54,7 @@ type setupView struct {
 
 	motion      motionTest
 	pad         jogPad
+	zero        zeroPoint
 	list        widget.List
 	controlList widget.List
 }
@@ -115,6 +116,7 @@ func (v *setupView) buildFields() {
 	v.profileFields(fs)
 	v.motionFields(fs)
 	v.jogPadFields(fs)
+	v.zeroPointFields(fs)
 	v.fields = fs
 }
 
@@ -178,6 +180,14 @@ func (v *setupView) startConnect() {
 			if err != nil {
 				conn.Close()
 				conn = nil
+			}
+			if err == nil && status == firmware.Current {
+				// No zero point from an earlier session: the towers may have
+				// been moved since. In alarm GRBL refuses this; opening the
+				// port reset the board then, which forgot G92 anyway.
+				if err := conn.ClearZero(); err != nil {
+					log.Printf("Unable to clear the zero point. %v", err)
+				}
 			}
 		}
 		v.actions <- func() { v.connected(port, conn, status, version, err) }
