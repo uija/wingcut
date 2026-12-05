@@ -110,6 +110,10 @@ func (v *setupView) profileFields(fs *fieldSet) {
 		v.saveProfile()
 	})
 	fs.number("heat_up", "Heat-up time", "s", &p.HeatUp, v.saveProfile)
+	fs.check("limits_nc", "Limit switches are normally closed", &p.LimitsNormallyClosed, func() {
+		v.saveProfile()
+		v.sendLimitInvert()
+	})
 	fs.form.SetVisibleFunc("heat_up", func() bool { return p.Wire == machine.WireManual })
 }
 
@@ -223,6 +227,7 @@ func (v *setupView) profileRows(style *ui.Style) []layout.FlexChild {
 	} {
 		children = append(children, v.axisRow(style, row.label, v.axisCells[row.key]))
 	}
+	children = append(children, v.fields.rows(style, "limits_nc")...)
 	children = append(children, spacer(8))
 	children = append(children, v.fields.rows(style, "portal_distance", "wire", "heat_up")...)
 	return children
@@ -289,4 +294,19 @@ func (v *setupView) axisRow(style *ui.Style, label string, cells *[4]field) layo
 		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 	})
+}
+
+// sendLimitInvert writes $5 at once while connected, so the live display
+// of the limit switches follows the setting.
+func (v *setupView) sendLimitInvert() {
+	if !v.canMove() {
+		return
+	}
+	conn, value := v.conn, machine.LimitInvert(v.profile.LimitsNormallyClosed)
+	go func() {
+		if _, err := conn.Apply(map[int]string{5: value}); err != nil {
+			v.actions <- func() { v.setStatus(motionProblem(err)) }
+			v.invalidate()
+		}
+	}()
 }

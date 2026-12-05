@@ -51,6 +51,9 @@ type Profile struct {
 	Wire           Wire    `json:"wire"`
 	// HeatUp is the time in s the wire needs after switching on by hand.
 	HeatUp float64 `json:"heat_up"`
+	// LimitsNormallyClosed means the limit switches open when pressed. GRBL
+	// inverts all limit inputs together ($5).
+	LimitsNormallyClosed bool `json:"limits_normally_closed"`
 
 	id string // file name without extension, fixed when first saved
 }
@@ -102,6 +105,7 @@ func (p *Profile) MotionSettings() map[int]string {
 	settings[1] = "255"
 	// Hard limits ($21) stop the machine at a limit switch; on as soon as
 	// one axis has one.
+	settings[5] = LimitInvert(p.LimitsNormallyClosed)
 	settings[21] = "0"
 	for _, a := range p.Axes {
 		if a.LimitSwitch {
@@ -114,4 +118,12 @@ func (p *Profile) MotionSettings() map[int]string {
 // number formats like GRBL reports settings, with three decimals.
 func number(v float64) string {
 	return fmt.Sprintf("%.3f", v)
+}
+
+// LimitInvert is the value of $5 for normally closed switches or not.
+func LimitInvert(normallyClosed bool) string {
+	if normallyClosed {
+		return "1"
+	}
+	return "0"
 }

@@ -84,7 +84,7 @@ func TestMotionSettings(t *testing.T) {
 	p.Axes[3].Invert = true
 	p.Axes[3].StepsPerMM = 400
 	s := p.MotionSettings()
-	if s[3] != "10" || s[20] != "0" || s[1] != "255" || s[21] != "0" || s[103] != "400.000" || s[100] != "80.000" || s[111] != "1000.000" || s[130] != "500.000" {
+	if s[3] != "10" || s[20] != "0" || s[1] != "255" || s[21] != "0" || s[5] != "0" || s[103] != "400.000" || s[100] != "80.000" || s[111] != "1000.000" || s[130] != "500.000" {
 		t.Fatalf("settings %v", s)
 	}
 }
@@ -94,5 +94,13 @@ func TestHardLimitsWithLimitSwitch(t *testing.T) {
 	p.Axes[2].LimitSwitch = true
 	if s := p.MotionSettings(); s[21] != "1" {
 		t.Fatalf("$21=%s", s[21])
+	}
+}
+
+func TestNormallyClosedLimits(t *testing.T) {
+	p := New("m")
+	p.LimitsNormallyClosed = true
+	if s := p.MotionSettings(); s[5] != "1" {
+		t.Fatalf("$5=%s", s[5])
 	}
 }

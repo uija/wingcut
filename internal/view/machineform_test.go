@@ -133,7 +133,7 @@ func TestSetupJogsAndStops(t *testing.T) {
 			break
 		}
 	}
-	if commands[0] != "$1=255" || commands[1] != "$3=0" || commands[2] != "$20=0" || commands[3] != "$21=0" || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
+	if commands[0] != "$1=255" || commands[1] != "$3=0" || commands[2] != "$5=0" || commands[3] != "$20=0" || commands[4] != "$21=0" || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
 		t.Fatalf("sent %v", commands)
 	}
 	var ops op.Ops
@@ -150,5 +150,26 @@ func TestSetupJogsAndStops(t *testing.T) {
 	}
 	if v.motion.moving || v.motion.report.State != "Idle" || !strings.Contains(*status, "Stopped") {
 		t.Fatalf("moving %v, state %q, status %q", v.motion.moving, v.motion.report.State, *status)
+	}
+}
+
+func TestSetupSendsLimitInvertAtOnce(t *testing.T) {
+	v, _ := testSetup(t)
+	app, board := net.Pipe()
+	defer board.Close()
+	sent := make(chan string, 64)
+	go fakeBoard(t, board, sent)
+	conn := grbl.Attach(app)
+	defer conn.Close()
+	v.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
+	v.profile.LimitsNormallyClosed = true
+	v.sendLimitInvert()
+	select {
+	case c := <-sent:
+		if c != "$5=1" {
+			t.Fatalf("sent %q", c)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("$5 not sent")
 	}
 }
