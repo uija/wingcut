@@ -14,6 +14,7 @@ var Add *widget.Icon
 var Refresh *widget.Icon
 var Connect *widget.Icon
 var Install *widget.Icon
+var Home *widget.Icon
 
 func Init() {
 	Open = loadIcon(icons.FileFolderOpen)
@@ -25,6 +26,7 @@ func Init() {
 	Refresh = loadIcon(icons.NavigationRefresh)
 	Connect = loadIcon(icons.ActionSettingsEthernet)
 	Install = loadIcon(icons.ActionSystemUpdateAlt)
+	Home = loadIcon(icons.ActionHome)
 }
 func loadIcon(src []byte) *widget.Icon {
 	icon, err := widget.NewIcon(src)

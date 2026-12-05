@@ -24,6 +24,7 @@ type motionTest struct {
 	jog      [4][2]widget.Clickable
 	stop     widget.Clickable
 	unlock   widget.Clickable
+	home     widget.Clickable
 
 	moving    bool
 	cancelled atomic.Bool
@@ -32,6 +33,8 @@ type motionTest struct {
 	// unprotected means the current jog runs with hard limits off, to move
 	// away from a triggered limit switch.
 	unprotected bool
+	// homing means the homing cycle runs; it ends when $H is answered.
+	homing bool
 }
 
 // canMove tells whether the board is ready for the motion test.
@@ -52,6 +55,8 @@ func (v *setupView) motionFields(fs *fieldSet) {
 	}
 	fs.form.AddButton("stop", &m.stop, v.stopMotion)
 	fs.form.AddButton("unlock", &m.unlock, v.startUnlock)
+	fs.form.AddButton("home", &m.home, v.startHoming)
+	fs.form.SetVisibleFunc("home", func() bool { return v.canMove() && !m.moving && v.profile.HomingSettings()[22] == "1" })
 	fs.form.SetVisibleFunc("stop", func() bool { return v.canMove() && m.moving })
 	fs.form.SetVisibleFunc("unlock", func() bool {
 		return v.canMove() && !m.moving && strings.HasPrefix(m.report.State, "Alarm")
@@ -154,6 +159,15 @@ func (v *setupView) stopMotion() {
 	if v.conn == nil {
 		return
 	}
+	if v.motion.homing {
+		// Only a reset stops homing; GRBL is in alarm afterwards.
+		if err := v.conn.Abort(); err != nil {
+			v.setStatus(motionProblem(err))
+			return
+		}
+		v.setStatus(i18n.T("Stopped."))
+		return
+	}
 	if err := v.conn.CancelJog(); err != nil {
 		v.setStatus(motionProblem(err))
 		return
@@ -177,6 +191,10 @@ func motionProblem(err error) string {
 	var ce *grbl.CommandError
 	if errors.As(err, &ce) {
 		return i18n.Tf("The controller refused %q (error %d).", ce.Command, ce.Code)
+	}
+	var ae *grbl.AlarmError
+	if errors.As(err, &ae) {
+		return i18n.Tf("The controller raised alarm %d during %q.", ae.Code, ae.Command)
 	}
 	return i18n.Tf("Moving failed: %v", err)
 }
@@ -215,6 +233,9 @@ func (v *setupView) motionRows(style *ui.Style) []layout.FlexChild {
 				}
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, links...)
 			}))
+		}
+		if v.fields.form.IsVisible("home") {
+			children = append(children, spacer(4), layout.Rigid(ui.IconLink(style, &m.home, ui.Home, i18n.T("Home all axes")).Layout))
 		}
 	}
 	if m.report.State != "" {
@@ -263,4 +284,32 @@ func (v *setupView) fieldWidget(id string) layout.Widget {
 // spaced puts spaces between axis letters: "XU" becomes "X U".
 func spaced(letters string) string {
 	return strings.Join(strings.Split(letters, ""), " ")
+}
+
+// startHoming writes the profile's settings and runs the homing cycle.
+// Afterwards the machine stays where homing left it.
+func (v *setupView) startHoming() {
+	m := &v.motion
+	if !v.canMove() || m.moving {
+		return
+	}
+	conn, settings := v.conn, v.profile.MotionSettings()
+	m.moving, m.homing, m.accepted = true, true, time.Time{}
+	m.cancelled.Store(false)
+	go func() {
+		_, err := conn.Apply(settings)
+		if err == nil && !m.cancelled.Load() {
+			err = conn.Home()
+		}
+		v.actions <- func() {
+			m.moving, m.homing = false, false
+			switch {
+			case err == nil && !m.cancelled.Load():
+				v.setStatus(i18n.T("Homing done."))
+			case err != nil && !m.cancelled.Load():
+				v.setStatus(motionProblem(err))
+			}
+		}
+		v.invalidate()
+	}()
 }

@@ -54,7 +54,8 @@ func readFile(file string) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Profile{}
+	// Values missing in older files keep their starting values.
+	p := New("")
 	if err := json.Unmarshal(data, p); err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(file), err)
 	}

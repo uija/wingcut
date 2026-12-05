@@ -36,14 +36,25 @@ func (e *CommandError) Error() string {
 	return fmt.Sprintf("%s: GRBL error %d", e.Command, e.Code)
 }
 
+// AlarmError is GRBL's "ALARM:N" message, e.g. when a homing cycle fails
+// or is aborted.
+type AlarmError struct {
+	Command string
+	Code    int
+}
+
+func (e *AlarmError) Error() string {
+	return fmt.Sprintf("%s: GRBL alarm %d", e.Command, e.Code)
+}
+
 // Conn is an open connection. Commands are sent one at a time.
 type Conn struct {
 	port    io.ReadWriteCloser
 	lines   chan string
 	done    chan struct{}
 	gone    chan struct{}
-	command sync.Mutex // one command at a time
-	writing sync.Mutex // one write at a time
+	command sync.Mutex  // one command at a time
+	writing sync.Mutex  // one write at a time
 	reports chan string // latest status report
 	once    sync.Once
 
@@ -164,6 +175,10 @@ func (c *Conn) Command(command string, timeout time.Duration) ([]string, error) 
 				code := 0
 				fmt.Sscanf(line, "error:%d", &code)
 				return answer, &CommandError{Command: command, Code: code}
+			case strings.HasPrefix(line, "ALARM:"):
+				code := 0
+				fmt.Sscanf(line, "ALARM:%d", &code)
+				return answer, &AlarmError{Command: command, Code: code}
 			default:
 				answer = append(answer, line)
 			}

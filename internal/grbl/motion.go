@@ -146,3 +146,18 @@ func (c *Conn) Reset() error {
 	}
 	return nil
 }
+
+// Home runs the homing cycle ($H) and returns when it has ended. Each axis
+// moves to its limit switch and back by the pull-off distance; that point
+// becomes the machine's 0. A failed or aborted cycle ends in an
+// *AlarmError.
+func (c *Conn) Home() error {
+	_, err := c.Command("$H", 5*time.Minute)
+	return err
+}
+
+// Abort stops everything at once with a soft reset (Ctrl-X), also a
+// running homing cycle. GRBL then needs Unlock.
+func (c *Conn) Abort() error {
+	return c.write([]byte{0x18})
+}

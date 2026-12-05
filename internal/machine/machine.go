@@ -4,6 +4,7 @@ package machine
 
 import (
 	"fmt"
+	"maps"
 	"strconv"
 )
 
@@ -58,6 +59,12 @@ type Profile struct {
 	Wire           Wire    `json:"wire"`
 	// HeatUp is the time in s the wire needs after switching on by hand.
 	HeatUp float64 `json:"heat_up"`
+	// Homing: HomingSeek is the speed in mm/min towards the switch,
+	// HomingFeed the slow one for the exact position and HomingPulloff the
+	// distance in mm back from the switch, where the axis' 0 is.
+	HomingSeek    float64 `json:"homing_seek"`
+	HomingFeed    float64 `json:"homing_feed"`
+	HomingPulloff float64 `json:"homing_pulloff"`
 
 	id string // file name without extension, fixed when first saved
 }
@@ -76,7 +83,7 @@ var defaultLimitInputs = [4]int{1, 2, 5, 6}
 // pulley, 200 step motors at 1/16 microstepping.
 func New(name string) *Profile {
 	axis := Axis{StepsPerMM: 80, MaxRate: 1000, Acceleration: 50}
-	p := &Profile{Name: name, PortalDistance: 1000, Wire: WireManual, HeatUp: 10}
+	p := &Profile{Name: name, PortalDistance: 1000, Wire: WireManual, HeatUp: 10, HomingSeek: 500, HomingFeed: 50, HomingPulloff: 2}
 	for i := range p.Axes {
 		p.Axes[i] = axis
 		p.Axes[i].Travel = 500
@@ -91,9 +98,11 @@ func New(name string) *Profile {
 // MotionSettings are the GRBL settings the profile defines for moving the
 // axes: steps/mm ($100+), max rate ($110+), acceleration ($120+), travel
 // ($130+), the direction invert mask ($3), soft limits off ($20), motors
-// kept powered ($1) and the limit switches (see LimitSettings).
+// kept powered ($1) and the limit switches (see LimitSettings and
+// HomingSettings).
 func (p *Profile) MotionSettings() map[int]string {
 	settings := p.LimitSettings()
+	maps.Copy(settings, p.HomingSettings())
 	invert := 0
 	for i, a := range p.Axes {
 		settings[100+i] = number(a.StepsPerMM)
@@ -138,4 +147,34 @@ func (p *Profile) LimitSettings() map[int]string {
 // number formats like GRBL reports settings, with three decimals.
 func number(v float64) string {
 	return fmt.Sprintf("%.3f", v)
+}
+
+// HomingSettings are the settings of the homing cycle: on ($22) when an
+// axis has a limit switch, towards the switches ($23, they are at the
+// lower end), the speeds ($24, $25) and the pull-off ($27). The vertical
+// axes move first ($45), then the horizontal ones ($46); only axes with a
+// switch take part. Homing does nothing else: no soft limits, no motion
+// afterwards.
+func (p *Profile) HomingSettings() map[int]string {
+	switches := 0
+	for i, a := range p.Axes {
+		if a.LimitInput != 0 {
+			switches |= 1 << i
+		}
+	}
+	enabled := "0"
+	if switches != 0 {
+		enabled = "1"
+	}
+	const vertical, horizontal = 1<<1 | 1<<3, 1<<0 | 1<<2
+	return map[int]string{
+		22: enabled,
+		23: strconv.Itoa(switches),
+		24: number(p.HomingFeed),
+		25: number(p.HomingSeek),
+		27: number(p.HomingPulloff),
+		45: strconv.Itoa(switches & vertical),
+		46: strconv.Itoa(switches & horizontal),
+		47: "0",
+	}
 }

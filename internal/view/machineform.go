@@ -130,6 +130,9 @@ func (v *setupView) profileFields(fs *fieldSet) {
 	})
 	fs.number("heat_up", "Heat-up time", "s", &p.HeatUp, v.saveProfile)
 	fs.form.SetVisibleFunc("heat_up", func() bool { return p.Wire == machine.WireManual })
+	fs.number("homing_seek", "Homing speed", "mm/min", &p.HomingSeek, v.saveProfile)
+	fs.number("homing_feed", "Homing speed at the switch", "mm/min", &p.HomingFeed, v.saveProfile)
+	fs.number("homing_pulloff", "Distance back from the switch", "mm", &p.HomingPulloff, v.saveProfile)
 }
 
 func (v *setupView) saveProfile() {
@@ -245,6 +248,8 @@ func (v *setupView) profileRows(style *ui.Style) []layout.FlexChild {
 	}
 	children = append(children, spacer(8))
 	children = append(children, v.fields.rows(style, "portal_distance", "wire", "heat_up")...)
+	children = append(children, spacer(8), layout.Rigid(ui.HeaderLabel(style, i18n.T("Homing")).Layout))
+	children = append(children, v.fields.rows(style, "homing_seek", "homing_feed", "homing_pulloff")...)
 	return children
 }
 

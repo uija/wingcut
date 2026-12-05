@@ -90,6 +90,13 @@ func fakeBoard(t *testing.T, board net.Conn, sent chan<- string) {
 		case 0x85:
 			state = "Idle"
 			sent <- "cancel"
+		case 0x18:
+			sent <- "reset"
+			if state == "Home" {
+				say("ALARM:6")
+			}
+			state = "Alarm"
+			say("Grbl 1.2i ['$' for help]")
 		case '\n':
 			command := strings.TrimSpace(string(line))
 			line = line[:0]
@@ -100,6 +107,10 @@ func fakeBoard(t *testing.T, board net.Conn, sent chan<- string) {
 			}
 			if strings.HasPrefix(command, "$J=") {
 				state = "Jog"
+			}
+			if command == "$H" {
+				state = "Home" // runs until reset
+				continue
 			}
 			say("ok")
 		default:
@@ -134,7 +145,7 @@ func TestSetupJogsAndStops(t *testing.T) {
 			break
 		}
 	}
-	want := []string{"$1=255", "$3=0", "$5=0", "$20=0", "$21=1", "$40=1", "$41=2", "$42=5", "$43=6", "$44=0"}
+	want := []string{"$1=255", "$3=0", "$5=0", "$20=0", "$21=1", "$22=1", "$23=15", "$24=50.000", "$25=500.000", "$27=2.000", "$40=1", "$41=2", "$42=5", "$43=6", "$44=0", "$45=10", "$46=5", "$47=0"}
 	if !slices.Equal(commands[:len(want)], want) || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
 		t.Fatalf("sent %v", commands)
 	}
@@ -186,5 +197,43 @@ func TestSetupSendsLimitSettingsAtOnce(t *testing.T) {
 	profiles, _ := v.store.List()
 	if len(profiles) != 1 || profiles[0].Axes[1].LimitInput != 6 {
 		t.Fatal("not saved")
+	}
+}
+
+func TestSetupHomingStops(t *testing.T) {
+	v, status := testSetup(t)
+	app, board := net.Pipe()
+	defer board.Close()
+	sent := make(chan string, 64)
+	go fakeBoard(t, board, sent)
+	conn := grbl.Attach(app)
+	defer conn.Close()
+	v.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
+	if !v.fields.form.IsVisible("home") {
+		t.Fatal("no homing button")
+	}
+	v.startHoming()
+	for c := ""; c != "$H"; {
+		select {
+		case c = <-sent:
+		case <-time.After(2 * time.Second):
+			t.Fatal("no $H")
+		}
+	}
+	v.stopMotion()
+	if c := <-sent; c != "reset" {
+		t.Fatalf("sent %q", c)
+	}
+	deadline := time.After(2 * time.Second)
+	for v.motion.homing {
+		select {
+		case action := <-v.actions:
+			action()
+		case <-deadline:
+			t.Fatal("homing did not end")
+		}
+	}
+	if *status != "Stopped." {
+		t.Fatalf("status %q", *status)
 	}
 }

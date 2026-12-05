@@ -110,3 +110,35 @@ func TestLimitSettings(t *testing.T) {
 		t.Fatal("motion settings lack the limit settings")
 	}
 }
+
+func TestHomingSettings(t *testing.T) {
+	p := New("m")
+	s := p.HomingSettings()
+	want := map[int]string{22: "1", 23: "15", 24: "50.000", 25: "500.000", 27: "2.000", 45: "10", 46: "5", 47: "0"}
+	for n, v := range want {
+		if s[n] != v {
+			t.Errorf("$%d=%s, want %s", n, s[n], v)
+		}
+	}
+	p.Axes[1].LimitInput = 0 // Y without switch
+	if s := p.HomingSettings(); s[23] != "13" || s[45] != "8" {
+		t.Fatalf("without Y: %v", s)
+	}
+	if p.MotionSettings()[20] != "0" {
+		t.Fatal("soft limits on")
+	}
+}
+
+func TestOldFileKeepsStartingValues(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "old.json"), []byte(`{"name":"Old","axes":[{"travel":400},{},{},{}]}`), 0o600)
+	s, _ := Open(dir)
+	profiles, err := s.List()
+	if err != nil || len(profiles) != 1 {
+		t.Fatal(err)
+	}
+	p := profiles[0]
+	if p.HomingSeek != 500 || p.Axes[0].Travel != 400 || p.Axes[1].StepsPerMM != 80 {
+		t.Fatalf("loaded %+v", p)
+	}
+}

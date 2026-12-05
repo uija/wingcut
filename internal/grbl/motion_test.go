@@ -1,6 +1,7 @@
 package grbl
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -79,5 +80,19 @@ func TestUnlockResetsFirst(t *testing.T) {
 	}
 	if len(fake.received) != 1 || fake.received[0] != "$X" {
 		t.Fatalf("sent %v", fake.received)
+	}
+}
+
+func TestHome(t *testing.T) {
+	c := startFake(t, &fakeGrbl{answers: map[string][]string{"$H": {"ok"}}})
+	c.waitWelcome(time.Second, time.Second)
+	if err := c.Home(); err != nil {
+		t.Fatal(err)
+	}
+	c = startFake(t, &fakeGrbl{answers: map[string][]string{"$H": {"ALARM:9"}}})
+	c.waitWelcome(time.Second, time.Second)
+	var ae *AlarmError
+	if err := c.Home(); !errors.As(err, &ae) || ae.Code != 9 {
+		t.Fatalf("got %v", err)
 	}
 }
