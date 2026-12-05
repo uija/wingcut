@@ -78,7 +78,8 @@ func New(name string) *Profile {
 
 // MotionSettings are the GRBL settings the profile defines for moving the
 // axes: steps/mm ($100+), max rate ($110+), acceleration ($120+), travel
-// ($130+), the direction invert mask ($3) and soft limits off ($20).
+// ($130+), the direction invert mask ($3), soft limits off ($20) and
+// motors kept powered ($1).
 func (p *Profile) MotionSettings() map[int]string {
 	settings := map[int]string{}
 	invert := 0
@@ -96,6 +97,9 @@ func (p *Profile) MotionSettings() map[int]string {
 	// position at power-on as 0 and refuses moves in one direction (error
 	// 15). They stay off until homing is set up.
 	settings[20] = "0"
+	// Keep the motors powered after a move ($1=255): the wire must hold its
+	// position, and GRBL would otherwise switch the drivers off after 25 ms.
+	settings[1] = "255"
 	return settings
 }
 

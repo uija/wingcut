@@ -13,15 +13,32 @@ import (
 //go:embed grbl-mega-5x.hex
 var hexImage []byte
 
+// Version is the GRBL version and build the board reports with $I, e.g.
+// "1.2i.20260521-wc2". It is read from the embedded image, so a rebuilt
+// image brings its own version.
+var Version = versionOf(hexImage)
+
 const (
-	// Version is the GRBL version and build date the board reports with $I.
-	Version = "1.2i.20260521"
 	// Axes are the axis letters in GRBL order: X/Y left tower, U/V right.
 	Axes = "XYUV"
 	// SourceURL and SourceCommit name the GPLv3 source of the image.
 	SourceURL    = "https://github.com/fra589/grbl-Mega-5X"
 	SourceCommit = "baaa1be3fe6c33a287695bbd57121da0b2979d9c"
 )
+
+// versionOf finds the version in the "[VER:<version>:" text of the image.
+func versionOf(hexData []byte) string {
+	image, err := ParseHex(hexData)
+	if err != nil {
+		return ""
+	}
+	_, rest, found := strings.Cut(string(image), "[VER:")
+	if !found {
+		return ""
+	}
+	version, _, _ := strings.Cut(rest, ":")
+	return version
+}
 
 // Image returns the flash content, starting at address 0.
 func Image() ([]byte, error) {

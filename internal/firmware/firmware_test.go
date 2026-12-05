@@ -12,8 +12,11 @@ func TestEmbeddedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	// avr-size reports 33738 bytes of program for this build.
-	if len(image) != 33738 {
+	if len(image) < 20000 || len(image) > maxImage {
 		t.Fatalf("image has %d bytes", len(image))
+	}
+	if !strings.HasPrefix(Version, "1.2i.") {
+		t.Fatalf("version %q read from the image", Version)
 	}
 	// The interrupt vector table starts with jumps (0x0C 0x94).
 	if image[0] != 0x0C || image[1] != 0x94 {

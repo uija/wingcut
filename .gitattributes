@@ -1,0 +1,2 @@
+firmware/*.patch text eol=lf
+firmware/*.sh text eol=lf
