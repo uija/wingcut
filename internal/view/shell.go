@@ -46,6 +46,7 @@ type Shell struct {
 	importDialog *importDialog
 	nacaDialog   *nacaDialog
 	design       *designView
+	setup        *setupView
 }
 
 // NewShell constructs the root application view.
@@ -69,9 +70,10 @@ func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell 
 	s.nacaDialog = newNACADialog(s.style, s.importDialog.Review)
 	s.airfoils = newAirfoilsView(s.library, s.importDialog.Start, s.nacaDialog.Open)
 	s.design = newDesignView(s.style, s.library, cfg, invalidate, s.setStatus)
+	s.setup = newSetupView(s.style, invalidate, s.setStatus)
 	s.areas = []*area{
 		{label: "Design", layout: s.design.Layout},
-		{label: "Setup", layout: placeholder("Setup")},
+		{label: "Setup", layout: s.setup.Layout},
 		{label: "Control", layout: placeholder("Control")},
 	}
 	s.active = s.areas[0]
@@ -196,6 +198,8 @@ func (s *Shell) update(gtx layout.Context) {
 	// Always update the design view: results of file dialogs arrive there,
 	// even while another area is shown.
 	s.design.Update(gtx)
+	// Connection results arrive in the background as well.
+	s.setup.Update(gtx)
 	s.menuBar.Update(gtx)
 }
 

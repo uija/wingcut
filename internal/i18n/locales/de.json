@@ -185,6 +185,23 @@
     "mm thickness, 0 = none": "mm Dicke, 0 = keine",
     "mm depth from the nose, 0 = none": "mm Tiefe ab der Nase, 0 = keine",
     "mm depth from the end, 0 = none": "mm Tiefe ab dem Ende, 0 = keine",
-    "The surface stays the same, the foam core is cut smaller by the sheeting and ends before the edge strips.": "Die Fläche bleibt gleich, der Schaumkern wird um die Beplankung kleiner geschnitten und endet vor den Leisten."
+    "The surface stays the same, the foam core is cut smaller by the sheeting and ends before the edge strips.": "Die Fläche bleibt gleich, der Schaumkern wird um die Beplankung kleiner geschnitten und endet vor den Leisten.",
+    "Port": "Port",
+    "Connecting to %s…": "Verbinde mit %s …",
+    "No GRBL answers on %s. The board may need the WingCut firmware.": "An %s antwortet kein GRBL. Das Board braucht eventuell die WingCut-Firmware.",
+    "Unable to connect to %s: %v": "Verbindung zu %s fehlgeschlagen: %v",
+    "Connected to %s.": "Mit %s verbunden.",
+    "The connection to %s was lost.": "Die Verbindung zu %s ist abgebrochen.",
+    "Disconnected.": "Getrennt.",
+    "Connection": "Verbindung",
+    "Connected to %s": "Verbunden mit %s",
+    "No serial port found. Connect the board via USB and refresh.": "Kein serieller Port gefunden. Board per USB anschließen und aktualisieren.",
+    "Connect": "Verbinden",
+    "Disconnect": "Trennen",
+    "Refresh ports": "Ports aktualisieren",
+    "Connecting…": "Verbinde …",
+    "WingCut firmware (GRBL-Mega-5X %s)": "WingCut-Firmware (GRBL-Mega-5X %s)",
+    "The board runs GRBL-Mega-5X %s, which is not the WingCut firmware.": "Auf dem Board läuft GRBL-Mega-5X %s, nicht die WingCut-Firmware.",
+    "The board runs a GRBL that is not the WingCut firmware.": "Auf dem Board läuft ein GRBL, aber nicht die WingCut-Firmware."
   }
 }

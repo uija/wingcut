@@ -15,6 +15,8 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget/material"
 	"github.com/uija/wingcut/internal/config"
+	"github.com/uija/wingcut/internal/firmware"
+	"github.com/uija/wingcut/internal/grbl"
 	"github.com/uija/wingcut/internal/style"
 	"github.com/uija/wingcut/internal/ui/plot"
 	"github.com/uija/wingcut/internal/wing"
@@ -133,5 +135,49 @@ func TestRenderShell(t *testing.T) {
 		}
 		f.Close()
 		win.Release()
+	}
+}
+
+// TestRenderSetup writes the setup area with a port and a failed attempt.
+func TestRenderSetup(t *testing.T) {
+	out := os.Getenv("RENDER_DIR")
+	if out == "" {
+		t.Skip()
+	}
+	cfg, err := config.LoadFile(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := NewShell(cfg, func() {}, func() {})
+	shell.active = shell.areas[1]
+	shell.setup.ports = []grbl.Port{{Name: "/dev/ttyUSB0", Label: "/dev/ttyUSB0 (Arduino Mega 2560)", USB: true}, {Name: "/dev/ttyS0", Label: "/dev/ttyS0"}}
+	shell.setup.port = "/dev/ttyUSB0"
+	shell.setup.buildFields()
+	shell.setup.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", grbl.ErrNoGrbl)
+	size := image.Pt(1280, 800)
+	win, err := headless.NewWindow(size.X, size.Y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer win.Release()
+	var ops op.Ops
+	for range 2 {
+		ops.Reset()
+		shell.Layout(layout.Context{Ops: &ops, Constraints: layout.Exact(size), Now: time.Now()})
+	}
+	if err := win.Frame(&ops); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rectangle{Max: size})
+	if err := win.Screenshot(img); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(out, "setup.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
 	}
 }

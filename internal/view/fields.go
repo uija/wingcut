@@ -106,6 +106,7 @@ type selectField struct {
 	raw       bool
 	box       *form.SelectBox
 	onSelect  func(value string)
+	width     unit.Dp // zero uses the default
 }
 
 func (s *fieldSet) choice(key, label string, values, labels []string, raw bool, current string, onSelect func(string)) *selectField {
@@ -147,7 +148,11 @@ func (f *selectField) id() string    { return f.key }
 func (f *selectField) label() string { return f.text }
 
 func (f *selectField) layout(style *ui.Style, gtx layout.Context) layout.Dimensions {
-	return f.box.Layout(style, gtx, unit.Dp(260))
+	width := f.width
+	if width == 0 {
+		width = 260
+	}
+	return f.box.Layout(style, gtx, width)
 }
 
 // checkField toggles a bool in place.

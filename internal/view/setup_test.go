@@ -1,0 +1,63 @@
+package view
+
+import (
+	"errors"
+	"image"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget/material"
+	"github.com/uija/wingcut/internal/firmware"
+	"github.com/uija/wingcut/internal/grbl"
+	"github.com/uija/wingcut/internal/ui"
+)
+
+func testSetup(t *testing.T) (*setupView, *string) {
+	t.Helper()
+	status := new(string)
+	v := newSetupView(&ui.Style{Theme: material.NewTheme()}, func() {}, func(s string) { *status = s })
+	v.ports = []grbl.Port{{Name: "/dev/ttyUSB0", Label: "/dev/ttyUSB0 (Arduino Mega 2560)", USB: true}}
+	v.port = "/dev/ttyUSB0"
+	v.buildFields()
+	return v, status
+}
+
+func TestSetupShowsWhyConnectingFailed(t *testing.T) {
+	v, status := testSetup(t)
+	v.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", grbl.ErrNoGrbl)
+	if v.conn != nil || !strings.Contains(v.problem, "No GRBL") || *status != v.problem {
+		t.Fatalf("problem %q, status %q", v.problem, *status)
+	}
+	if v.firmwareLine() == nil || !v.fields.form.IsVisible("connect") {
+		t.Fatal("no message or no way to try again")
+	}
+	v.connected("/dev/ttyUSB0", nil, firmware.Unknown, "", errors.New("permission denied"))
+	if !strings.Contains(v.problem, "permission denied") {
+		t.Fatalf("problem %q", v.problem)
+	}
+}
+
+func TestSetupNoticesUnplugging(t *testing.T) {
+	v, status := testSetup(t)
+	app, board := net.Pipe()
+	conn := grbl.Attach(app)
+	v.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
+	if v.conn != conn || v.fields.form.IsVisible("connect") || !v.fields.form.IsVisible("disconnect") {
+		t.Fatal("not shown as connected")
+	}
+	board.Close()
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(800, 600))}
+	deadline := time.Now().Add(time.Second)
+	for v.conn != nil && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		v.Update(gtx)
+	}
+	if v.conn != nil || !strings.Contains(*status, "lost") {
+		t.Fatalf("unplugging not noticed, status %q", *status)
+	}
+}

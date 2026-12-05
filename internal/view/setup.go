@@ -1,0 +1,213 @@
+package view
+
+import (
+	"errors"
+	"log"
+
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"github.com/uija/wingcut/internal/firmware"
+	"github.com/uija/wingcut/internal/grbl"
+	"github.com/uija/wingcut/internal/i18n"
+	"github.com/uija/wingcut/internal/ui"
+)
+
+// setupView connects to the machine and, later, sets it up.
+type setupView struct {
+	style      *ui.Style
+	invalidate func()
+	setStatus  func(string)
+	actions    chan func()
+
+	fields     *fieldSet
+	ports      []grbl.Port
+	port       string
+	refresh    widget.Clickable
+	connect    widget.Clickable
+	disconnect widget.Clickable
+
+	conn       *grbl.Conn
+	connecting bool
+	firmware   firmware.Status
+	version    string
+	problem    string // why the last connection attempt failed
+}
+
+func newSetupView(style *ui.Style, invalidate func(), setStatus func(string)) *setupView {
+	v := &setupView{style: style, invalidate: invalidate, setStatus: setStatus, actions: make(chan func(), 4)}
+	v.refreshPorts()
+	return v
+}
+
+func (v *setupView) refreshPorts() {
+	ports, err := grbl.Ports()
+	if err != nil {
+		log.Printf("Unable to list serial ports. %v", err)
+	}
+	v.ports = ports
+	if !v.hasPort(v.port) {
+		v.port = ""
+		if len(ports) > 0 {
+			v.port = ports[0].Name
+		}
+	}
+	v.buildFields()
+}
+
+func (v *setupView) hasPort(name string) bool {
+	for _, p := range v.ports {
+		if p.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *setupView) buildFields() {
+	fs := newFieldSet()
+	names := make([]string, len(v.ports))
+	labels := make([]string, len(v.ports))
+	for i, p := range v.ports {
+		names[i], labels[i] = p.Name, p.Label
+	}
+	fs.choice("port", "Port", names, labels, true, v.port, func(name string) { v.port = name }).width = 420
+	fs.form.AddButton("refresh", &v.refresh, v.refreshPorts)
+	fs.form.AddButton("connect", &v.connect, v.startConnect)
+	fs.form.AddButton("disconnect", &v.disconnect, v.close)
+	fs.form.SetVisibleFunc("port", func() bool { return v.conn == nil && len(v.ports) > 0 })
+	fs.form.SetVisibleFunc("refresh", func() bool { return v.conn == nil && !v.connecting })
+	fs.form.SetVisibleFunc("connect", func() bool { return v.conn == nil && !v.connecting && v.port != "" })
+	fs.form.SetVisibleFunc("disconnect", func() bool { return v.conn != nil })
+	v.fields = fs
+}
+
+// startConnect opens the port in the background: the board resets and
+// takes a moment to greet.
+func (v *setupView) startConnect() {
+	port := v.port
+	v.connecting, v.problem = true, ""
+	v.setStatus(i18n.Tf("Connecting to %s…", port))
+	go func() {
+		conn, err := grbl.Open(port)
+		status, version := firmware.Unknown, ""
+		if err == nil {
+			status, version, err = conn.Firmware()
+			if err != nil {
+				conn.Close()
+				conn = nil
+			}
+		}
+		v.actions <- func() { v.connected(port, conn, status, version, err) }
+		v.invalidate()
+	}()
+}
+
+func (v *setupView) connected(port string, conn *grbl.Conn, status firmware.Status, version string, err error) {
+	v.connecting = false
+	v.firmware, v.version = status, version
+	switch {
+	case errors.Is(err, grbl.ErrNoGrbl):
+		// Something answers, or nothing does: either way not GRBL.
+		v.problem = i18n.Tf("No GRBL answers on %s. The board may need the WingCut firmware.", port)
+		v.setStatus(v.problem)
+		return
+	case err != nil:
+		v.problem = i18n.Tf("Unable to connect to %s: %v", port, err)
+		v.setStatus(v.problem)
+		return
+	}
+	v.conn = conn
+	v.setStatus(i18n.Tf("Connected to %s.", port))
+	go func() {
+		<-conn.Gone()
+		v.actions <- func() {
+			if v.conn == conn {
+				v.conn = nil
+				v.setStatus(i18n.Tf("The connection to %s was lost.", port))
+			}
+		}
+		v.invalidate()
+	}()
+}
+
+func (v *setupView) close() {
+	if v.conn == nil {
+		return
+	}
+	conn := v.conn
+	v.conn = nil
+	if err := conn.Close(); err != nil {
+		log.Printf("Unable to close the connection. %v", err)
+	}
+	v.setStatus(i18n.T("Disconnected."))
+}
+
+func (v *setupView) Update(gtx layout.Context) {
+	for {
+		select {
+		case action := <-v.actions:
+			action()
+			continue
+		default:
+		}
+		break
+	}
+	v.fields.update(gtx)
+}
+
+func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimensions {
+	v.fields.form.LayoutInputLayer(gtx)
+	children := []layout.FlexChild{
+		layout.Rigid(ui.PageTitle(style, i18n.T("Setup"), gtx).Layout),
+		spacer(12),
+		layout.Rigid(ui.HeaderLabel(style, i18n.T("Connection")).Layout),
+		spacer(4),
+	}
+	switch {
+	case v.conn != nil:
+		children = append(children, layout.Rigid(ui.Label(style, i18n.Tf("Connected to %s", v.port)).Layout))
+	case len(v.ports) == 0:
+		children = append(children, layout.Rigid(mutedLabel(style, i18n.T("No serial port found. Connect the board via USB and refresh."))))
+	default:
+		children = append(children, v.fields.rows(style, "port")...)
+	}
+	children = append(children, spacer(4), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		var links []layout.FlexChild
+		add := func(id string, click *widget.Clickable, icon *widget.Icon, text string) {
+			if !v.fields.form.IsVisible(id) {
+				return
+			}
+			links = append(links,
+				layout.Rigid(ui.IconLink(style, click, icon, text).Layout),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(20)}.Layout))
+		}
+		add("connect", &v.connect, ui.Connect, i18n.T("Connect"))
+		add("disconnect", &v.disconnect, ui.Close, i18n.T("Disconnect"))
+		add("refresh", &v.refresh, ui.Refresh, i18n.T("Refresh ports"))
+		if v.connecting {
+			links = append(links, layout.Rigid(mutedLabel(style, i18n.T("Connecting…"))))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, links...)
+	}))
+	if line := v.firmwareLine(); line != nil {
+		children = append(children, spacer(8), layout.Rigid(line))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+}
+
+// firmwareLine describes the firmware found on the board.
+func (v *setupView) firmwareLine() layout.Widget {
+	style := v.style
+	switch {
+	case v.conn != nil && v.firmware == firmware.Current:
+		return ui.ColorLabel(style.Palette.Yes, ui.Label(style, i18n.Tf("WingCut firmware (GRBL-Mega-5X %s)", v.version))).Layout
+	case v.conn != nil && v.firmware == firmware.Other:
+		return ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.Tf("The board runs GRBL-Mega-5X %s, which is not the WingCut firmware.", v.version))).Layout
+	case v.conn != nil:
+		return ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.T("The board runs a GRBL that is not the WingCut firmware."))).Layout
+	case v.problem != "":
+		return ui.ColorLabel(style.Palette.No, ui.Label(style, v.problem)).Layout
+	}
+	return nil
+}

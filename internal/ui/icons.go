@@ -11,6 +11,8 @@ var Close *widget.Icon
 var Check *widget.Icon
 var Help *widget.Icon
 var Add *widget.Icon
+var Refresh *widget.Icon
+var Connect *widget.Icon
 
 func Init() {
 	Open = loadIcon(icons.FileFolderOpen)
@@ -19,6 +21,8 @@ func Init() {
 	Check = loadIcon(icons.NavigationCheck)
 	Help = loadIcon(icons.ActionHelpOutline)
 	Add = loadIcon(icons.ContentAdd)
+	Refresh = loadIcon(icons.NavigationRefresh)
+	Connect = loadIcon(icons.ActionSettingsEthernet)
 }
 func loadIcon(src []byte) *widget.Icon {
 	icon, err := widget.NewIcon(src)
