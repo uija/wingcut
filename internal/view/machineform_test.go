@@ -133,7 +133,7 @@ func TestSetupJogsAndStops(t *testing.T) {
 			break
 		}
 	}
-	if commands[0] != "$3=0" || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
+	if commands[0] != "$3=0" || commands[1] != "$20=0" || commands[len(commands)-1] != "$J=G91 G21 Y-10.000 F300.000" {
 		t.Fatalf("sent %v", commands)
 	}
 	var ops op.Ops

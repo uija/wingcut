@@ -78,7 +78,7 @@ func New(name string) *Profile {
 
 // MotionSettings are the GRBL settings the profile defines for moving the
 // axes: steps/mm ($100+), max rate ($110+), acceleration ($120+), travel
-// ($130+) and the direction invert mask ($3).
+// ($130+), the direction invert mask ($3) and soft limits off ($20).
 func (p *Profile) MotionSettings() map[int]string {
 	settings := map[int]string{}
 	invert := 0
@@ -92,6 +92,10 @@ func (p *Profile) MotionSettings() map[int]string {
 		}
 	}
 	settings[3] = strconv.Itoa(invert)
+	// Soft limits ($20) need a homed machine: without homing GRBL takes the
+	// position at power-on as 0 and refuses moves in one direction (error
+	// 15). They stay off until homing is set up.
+	settings[20] = "0"
 	return settings
 }
 
