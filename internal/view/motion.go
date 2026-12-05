@@ -215,12 +215,7 @@ func (v *setupView) motionRows(style *ui.Style) []layout.FlexChild {
 		motionRow(style, i18n.T("Speed"), v.fieldWidget("jog_feed")),
 		spacer(8))
 	if m.moving {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			stop := ui.IconLink(style, &m.stop, ui.Close, i18n.T("Stop"))
-			stop.TextColor = style.Palette.No
-			stop.Size = 22
-			return stop.Layout(gtx)
-		}))
+		children = append(children, v.stopLink(style))
 	} else {
 		for axis := range m.jog {
 			children = append(children, motionRow(style, string(machine.AxisNames[axis]), func(gtx layout.Context) layout.Dimensions {
@@ -234,28 +229,48 @@ func (v *setupView) motionRows(style *ui.Style) []layout.FlexChild {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, links...)
 			}))
 		}
-		if v.fields.form.IsVisible("home") {
-			children = append(children, spacer(4), layout.Rigid(ui.IconLink(style, &m.home, ui.Home, i18n.T("Home all axes")).Layout))
-		}
 	}
-	if m.report.State != "" {
-		children = append(children, spacer(8), motionRow(style, i18n.T("Machine state"), ui.Label(style, m.report.State).Layout))
-		limits := mutedLabel(style, i18n.T("none triggered"))
-		if m.report.Limits != "" {
-			limits = ui.ColorLabel(style.Palette.No, ui.Label(style, spaced(m.report.Limits))).Layout
-		}
-		children = append(children, motionRow(style, i18n.T("Limit switches"), limits))
-	}
+	children = append(children, v.stateRows(style)...)
 	if m.report.Limits != "" && v.profile.MotionSettings()[21] == "1" && !m.moving {
 		children = append(children, layout.Rigid(ui.ColorLabel(style.Palette.No, ui.Label(style,
 			i18n.T("A limit switch is triggered. The next move runs without limit switch protection: move away from the switch."))).Layout))
 	}
-	if v.fields.form.IsVisible("unlock") {
-		children = append(children,
-			layout.Rigid(ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.T("The controller is in alarm, e.g. after a limit switch was hit."))).Layout),
-			layout.Rigid(ui.IconLink(style, &m.unlock, ui.Check, i18n.T("Unlock")).Layout))
+	return append(children, v.unlockRows(style)...)
+}
+
+// stopLink stops any motion: a jog or the homing cycle.
+func (v *setupView) stopLink(style *ui.Style) layout.FlexChild {
+	return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		stop := ui.IconLink(style, &v.motion.stop, ui.Close, i18n.T("Stop"))
+		stop.TextColor = style.Palette.No
+		stop.Size = 22
+		return stop.Layout(gtx)
+	})
+}
+
+// stateRows show the machine state and the triggered limit switches live.
+func (v *setupView) stateRows(style *ui.Style) []layout.FlexChild {
+	m := &v.motion
+	if m.report.State == "" {
+		return nil
 	}
-	return children
+	limits := mutedLabel(style, i18n.T("none triggered"))
+	if m.report.Limits != "" {
+		limits = ui.ColorLabel(style.Palette.No, ui.Label(style, spaced(m.report.Limits))).Layout
+	}
+	return []layout.FlexChild{spacer(8),
+		motionRow(style, i18n.T("Machine state"), ui.Label(style, m.report.State).Layout),
+		motionRow(style, i18n.T("Limit switches"), limits)}
+}
+
+// unlockRows offer to leave the alarm state.
+func (v *setupView) unlockRows(style *ui.Style) []layout.FlexChild {
+	if !v.fields.form.IsVisible("unlock") {
+		return nil
+	}
+	return []layout.FlexChild{
+		layout.Rigid(ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.T("The controller is in alarm, e.g. after a limit switch was hit."))).Layout),
+		layout.Rigid(ui.IconLink(style, &v.motion.unlock, ui.Check, i18n.T("Unlock")).Layout)}
 }
 
 // motionRow puts a short label before content.

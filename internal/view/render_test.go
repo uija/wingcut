@@ -142,7 +142,7 @@ func TestRenderShell(t *testing.T) {
 
 // TestRenderSetup writes the setup area after a failed attempt
 // (setup.png) and while connected to a board with the WingCut firmware
-// (setup-connected.png).
+// (setup-connected.png), and the control area then (control.png).
 func TestRenderSetup(t *testing.T) {
 	out := os.Getenv("RENDER_DIR")
 	if out == "" {
@@ -174,6 +174,8 @@ func TestRenderSetup(t *testing.T) {
 	setup.connected("/dev/ttyUSB0", conn, firmware.Current, firmware.Version, nil)
 	setup.motion.report = grbl.Report{State: "Idle", Limits: "V"}
 	renderShell(t, shell, filepath.Join(out, "setup-connected.png"))
+	shell.active = shell.areas[2]
+	renderShell(t, shell, filepath.Join(out, "control.png"))
 }
 
 func renderShell(t *testing.T, shell *Shell, file string) {

@@ -52,8 +52,9 @@ type setupView struct {
 	deleteProfile widget.Clickable
 	axisCells     map[string]*[4]field
 
-	motion motionTest
-	list   widget.List
+	motion      motionTest
+	list        widget.List
+	controlList widget.List
 }
 
 func newSetupView(style *ui.Style, cfg *config.Config, store *machine.Store, invalidate func(), setStatus func(string)) *setupView {
@@ -61,6 +62,7 @@ func newSetupView(style *ui.Style, cfg *config.Config, store *machine.Store, inv
 		actions: make(chan func(), 16)}
 	v.motion.distance, v.motion.feed = 10, 300
 	v.list.Axis = layout.Vertical
+	v.controlList.Axis = layout.Vertical
 	v.loadProfiles()
 	v.refreshPorts()
 	return v

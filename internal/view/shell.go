@@ -75,7 +75,7 @@ func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell 
 	s.areas = []*area{
 		{label: "Design", layout: s.design.Layout},
 		{label: "Setup", layout: s.setup.Layout},
-		{label: "Control", layout: placeholder("Control")},
+		{label: "Control", layout: s.setup.ControlLayout},
 	}
 	s.active = s.areas[0]
 	s.buildMenu()
@@ -251,18 +251,6 @@ func (s *Shell) layoutStatus(gtx layout.Context) layout.Dimensions {
 			}
 			return ui.Label(s.style, status).Layout(gtx)
 		})
-}
-
-// placeholder renders an area that is not implemented yet.
-func placeholder(title string) ui.Widget {
-	return func(style *ui.Style, gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(ui.PageTitle(style, i18n.T(title), gtx).Layout),
-			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-			layout.Rigid(ui.ColorLabel(style.Palette.Muted,
-				ui.Label(style, i18n.Tf("%s is not implemented yet.", i18n.T(title)))).Layout),
-		)
-	}
 }
 
 func openMachines() *machine.Store {
