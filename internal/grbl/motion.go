@@ -2,6 +2,7 @@ package grbl
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,10 +96,21 @@ func (c *Conn) Status(timeout time.Duration) (Report, error) {
 // Jog moves the axis (0–3, in firmware.Axes order) by distance mm at feed
 // mm/min. It returns when GRBL has accepted the motion, not when it ends.
 func (c *Conn) Jog(axis int, distance, feed float64) error {
-	if axis < 0 || axis >= len(firmware.Axes) {
-		return fmt.Errorf("no axis %d", axis)
+	return c.JogAxes([]int{axis}, distance, feed)
+}
+
+// JogAxes moves the axes together, each by distance mm at feed mm/min.
+// GRBL's feed is that of the combined motion, so it is raised by √n for n
+// axes: a tower then moves as fast alone as together with the other.
+func (c *Conn) JogAxes(axes []int, distance, feed float64) error {
+	command := "$J=G91 G21"
+	for _, axis := range axes {
+		if axis < 0 || axis >= len(firmware.Axes) {
+			return fmt.Errorf("no axis %d", axis)
+		}
+		command += fmt.Sprintf(" %c%s", firmware.Axes[axis], decimal(distance))
 	}
-	command := fmt.Sprintf("$J=G91 G21 %c%s F%s", firmware.Axes[axis], decimal(distance), decimal(feed))
+	command += " F" + decimal(feed*math.Sqrt(float64(len(axes))))
 	_, err := c.Command(command, 2*time.Second)
 	return err
 }

@@ -44,6 +44,19 @@ func TestJogStatusAndCancel(t *testing.T) {
 	}
 }
 
+// Both towers together move each at the given feed.
+func TestJogAxesTogether(t *testing.T) {
+	fake := &fakeGrbl{answers: wingcutAnswers}
+	c := startFake(t, fake)
+	c.waitWelcome(time.Second, time.Second)
+	if err := c.JogAxes([]int{0, 2}, 10, 300); err != nil {
+		t.Fatal(err)
+	}
+	if fake.received[0] != "$J=G91 G21 X10.000 U10.000 F424.264" {
+		t.Fatalf("sent %q", fake.received[0])
+	}
+}
+
 func TestApplyWritesOnlyChanges(t *testing.T) {
 	fake := &fakeGrbl{answers: wingcutAnswers}
 	c := startFake(t, fake)

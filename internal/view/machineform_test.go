@@ -134,7 +134,7 @@ func TestSetupJogsAndStops(t *testing.T) {
 	if !v.canMove() || !v.fields.form.IsVisible("jog_X+") || v.fields.form.IsVisible("stop") {
 		t.Fatal("jog not offered")
 	}
-	v.startJog(1, -1)
+	v.startJog([]int{1}, -v.motion.distance, v.motion.feed)
 	if !v.motion.moving || !v.fields.form.IsVisible("stop") || v.fields.form.IsVisible("jog_X+") {
 		t.Fatal("no stop while moving")
 	}

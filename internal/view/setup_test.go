@@ -5,6 +5,7 @@ import (
 	"image"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,6 +135,29 @@ func TestPositionKeepsTheOffset(t *testing.T) {
 	for axis, w := range want {
 		if got := v.motion.position(axis); got != w {
 			t.Errorf("axis %d at %v, want %v", axis, got, w)
+		}
+	}
+}
+
+// Coupled, a cross moves both towers; alone only its own.
+func TestJogPadAxes(t *testing.T) {
+	p := &jogPad{coupled: true}
+	for _, c := range []struct {
+		coupled          bool
+		tower, direction int
+		axes             []int
+		sign             float64
+	}{
+		{true, 0, padUp, []int{1, 3}, 1},
+		{true, 1, padLeft, []int{0, 2}, -1},
+		{false, 0, padRight, []int{0}, 1},
+		{false, 1, padDown, []int{3}, -1},
+		{false, 1, padRight, []int{2}, 1},
+	} {
+		p.coupled = c.coupled
+		axes, sign := p.motion(c.tower, c.direction)
+		if !slices.Equal(axes, c.axes) || sign != c.sign {
+			t.Errorf("%+v: got %v %v", c, axes, sign)
 		}
 	}
 }

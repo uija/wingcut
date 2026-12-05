@@ -53,6 +53,7 @@ type setupView struct {
 	axisCells     map[string]*[4]field
 
 	motion      motionTest
+	pad         jogPad
 	list        widget.List
 	controlList widget.List
 }
@@ -61,6 +62,7 @@ func newSetupView(style *ui.Style, cfg *config.Config, store *machine.Store, inv
 	v := &setupView{style: style, config: cfg, store: store, invalidate: invalidate, setStatus: setStatus,
 		actions: make(chan func(), 16)}
 	v.motion.distance, v.motion.feed = 10, 300
+	v.pad.step, v.pad.feed, v.pad.coupled = 2, 500, true
 	v.list.Axis = layout.Vertical
 	v.controlList.Axis = layout.Vertical
 	v.loadProfiles()
@@ -112,6 +114,7 @@ func (v *setupView) buildFields() {
 	fs.form.SetVisibleFunc("install", v.offersFirmware)
 	v.profileFields(fs)
 	v.motionFields(fs)
+	v.jogPadFields(fs)
 	v.fields = fs
 }
 

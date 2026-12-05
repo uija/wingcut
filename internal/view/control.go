@@ -22,6 +22,7 @@ func (v *setupView) ControlLayout(style *ui.Style, gtx layout.Context) layout.Di
 	children = append(children, v.connectionRows(style)...)
 	if v.canMove() {
 		children = append(children, v.positionRows(style)...)
+		children = append(children, v.padRows(style)...)
 		children = append(children, spacer(20),
 			layout.Rigid(ui.HeaderLabel(style, i18n.T("Homing")).Layout),
 			layout.Rigid(mutedLabel(style, i18n.T("Moves each axis with a limit switch to its switch and back by the pull-off distance; that point becomes the axis' 0. The machine stays there."))),

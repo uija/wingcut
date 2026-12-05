@@ -15,6 +15,11 @@ var Refresh *widget.Icon
 var Connect *widget.Icon
 var Install *widget.Icon
 var Home *widget.Icon
+var Stop *widget.Icon
+var ArrowUp *widget.Icon
+var ArrowDown *widget.Icon
+var ArrowLeft *widget.Icon
+var ArrowRight *widget.Icon
 
 func Init() {
 	Open = loadIcon(icons.FileFolderOpen)
@@ -27,6 +32,11 @@ func Init() {
 	Connect = loadIcon(icons.ActionSettingsEthernet)
 	Install = loadIcon(icons.ActionSystemUpdateAlt)
 	Home = loadIcon(icons.ActionHome)
+	Stop = loadIcon(icons.AVStop)
+	ArrowUp = loadIcon(icons.NavigationArrowUpward)
+	ArrowDown = loadIcon(icons.NavigationArrowDownward)
+	ArrowLeft = loadIcon(icons.NavigationArrowBack)
+	ArrowRight = loadIcon(icons.NavigationArrowForward)
 }
 func loadIcon(src []byte) *widget.Icon {
 	icon, err := widget.NewIcon(src)

@@ -52,7 +52,7 @@ func (v *setupView) motionFields(fs *fieldSet) {
 	for axis := range m.jog {
 		for direction := range m.jog[axis] {
 			sign := float64(direction*2 - 1) // 0: minus, 1: plus
-			fs.form.AddButton(jogID(axis, direction), &m.jog[axis][direction], func() { v.startJog(axis, sign) })
+			fs.form.AddButton(jogID(axis, direction), &m.jog[axis][direction], func() { v.startJog([]int{axis}, sign*m.distance, m.feed) })
 			fs.form.SetVisibleFunc(jogID(axis, direction), func() bool { return v.canMove() && !m.moving })
 		}
 	}
@@ -109,8 +109,9 @@ func (v *setupView) reported(conn *grbl.Conn, report grbl.Report, asked time.Tim
 }
 
 // startJog writes the profile's motion settings to the controller and
-// moves the axis. The status reports tell when the motion ends.
-func (v *setupView) startJog(axis int, sign float64) {
+// moves the axes together by distance mm at feed mm/min. The status
+// reports tell when the motion ends.
+func (v *setupView) startJog(axes []int, distance, feed float64) {
 	m := &v.motion
 	if !v.canMove() || m.moving {
 		return
@@ -122,11 +123,10 @@ func (v *setupView) startJog(axis int, sign float64) {
 	if m.unprotected {
 		settings[21] = "0"
 	}
-	distance, feed := sign*m.distance, m.feed
 	m.moving, m.accepted = true, time.Time{}
 	m.cancelled.Store(false)
 	go func() {
-		sent, err := v.jog(conn, settings, axis, distance, feed)
+		sent, err := v.jog(conn, settings, axes, distance, feed)
 		accepted := time.Now()
 		v.actions <- func() {
 			if err != nil || !sent {
@@ -144,7 +144,7 @@ func (v *setupView) startJog(axis int, sign float64) {
 
 // jog sends the settings and the motion; sent is false if the user stopped
 // before the motion was sent.
-func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axis int, distance, feed float64) (sent bool, err error) {
+func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axes []int, distance, feed float64) (sent bool, err error) {
 	written, err := conn.Apply(settings)
 	if err != nil {
 		return false, err
@@ -155,7 +155,7 @@ func (v *setupView) jog(conn *grbl.Conn, settings map[int]string, axis int, dist
 	if v.motion.cancelled.Load() {
 		return false, nil
 	}
-	return true, conn.Jog(axis, distance, feed)
+	return true, conn.JogAxes(axes, distance, feed)
 }
 
 // stopMotion cancels the jog at once. The status reports then show the
