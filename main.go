@@ -79,7 +79,7 @@ func openLogfile() *os.File {
 func run(cfg *config.Config, window *app.Window) error {
 	shell := view.NewShell(cfg, func() {
 		window.Perform(system.ActionClose)
-	})
+	}, window.Invalidate)
 
 	var ops op.Ops
 	var lastWidth, lastHeight int

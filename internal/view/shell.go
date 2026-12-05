@@ -2,12 +2,14 @@ package view
 
 import (
 	"log"
+	"path/filepath"
 
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"github.com/uija/wingcut/internal/airfoil/library"
 	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/i18n"
 	"github.com/uija/wingcut/internal/style"
@@ -27,13 +29,22 @@ type Shell struct {
 	style       *ui.Style
 	config      *config.Config
 	closeWindow func()
+	invalidate  func()
 	menuBar     *menu.Bar
 	areas       []*area
 	active      *area
+	// page replaces the active area while a page opened from the menu is
+	// shown. Selecting an area in the sidebar closes it.
+	page   ui.Widget
+	status string
+
+	library      *library.Library
+	airfoils     *airfoilsView
+	importDialog *importDialog
 }
 
 // NewShell constructs the root application view.
-func NewShell(cfg *config.Config, closeWindow func()) *Shell {
+func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell {
 	ui.Init()
 
 	style.Style.OriginalShaper = style.Style.Theme.Shaper
@@ -46,7 +57,11 @@ func NewShell(cfg *config.Config, closeWindow func()) *Shell {
 		style:       &style.Style,
 		config:      cfg,
 		closeWindow: closeWindow,
+		invalidate:  invalidate,
 	}
+	s.library = openLibrary()
+	s.importDialog = newImportDialog(s.style, s.library, invalidate, s.airfoilImported)
+	s.airfoils = newAirfoilsView(s.library, s.importDialog.Start)
 	s.areas = []*area{
 		{label: "Design", layout: placeholder("Design")},
 		{label: "Setup", layout: placeholder("Setup")},
@@ -64,6 +79,12 @@ func (s *Shell) buildMenu() {
 	fileMenu := s.menuBar.AddMenu(i18n.T("File"))
 	fileMenu.AddItem(i18n.T("Quit"), s.closeWindow)
 
+	if s.library != nil {
+		airfoilMenu := s.menuBar.AddMenu(i18n.T("Airfoils"))
+		airfoilMenu.AddItem(i18n.T("Library"), s.showAirfoils)
+		airfoilMenu.AddItem(i18n.T("Import…"), s.importDialog.Start)
+	}
+
 	settingsMenu := s.menuBar.AddMenu(i18n.T("Settings"))
 	languageMenu := settingsMenu.AddMenu(i18n.T("Language"))
 	for _, language := range i18n.Languages() {
@@ -71,6 +92,31 @@ func (s *Shell) buildMenu() {
 			s.setLanguage(language.Code)
 		})
 	}
+}
+
+func openLibrary() *library.Library {
+	dir, err := config.Dir()
+	if err != nil {
+		log.Printf("Unable to open config dir. %v", err)
+		return nil
+	}
+	lib, err := library.Open(filepath.Join(dir, "profiles"))
+	if err != nil {
+		log.Printf("Unable to open airfoil library. %v", err)
+		return nil
+	}
+	return lib
+}
+
+func (s *Shell) showAirfoils() {
+	s.page = s.airfoils.Layout
+}
+
+func (s *Shell) airfoilImported(name string) {
+	s.airfoils.Refresh()
+	s.airfoils.Select(name)
+	s.showAirfoils()
+	s.status = i18n.Tf("Airfoil %q imported.", name)
 }
 
 func (s *Shell) setLanguage(code string) {
@@ -104,15 +150,19 @@ func (s *Shell) Layout(gtx layout.Context) layout.Dimensions {
 			)
 		}),
 		layout.Stacked(s.menuBar.LayoutOverlay),
+		layout.Expanded(s.importDialog.Layout),
 	)
 }
 
 func (s *Shell) update(gtx layout.Context) {
+	s.importDialog.Update(gtx)
 	for _, a := range s.areas {
 		if a.click.Clicked(gtx) {
 			s.active = a
+			s.page = nil
 		}
 	}
+	s.airfoils.Update(gtx)
 	s.menuBar.Update(gtx)
 }
 
@@ -125,7 +175,7 @@ func (s *Shell) layoutSidebar(gtx layout.Context) layout.Dimensions {
 			link := ui.Link(s.style, &a.click, i18n.T(a.label))
 			link.Size = 16
 			link.FontWeight = font.SemiBold
-			if a == s.active {
+			if a == s.active && s.page == nil {
 				link.TextColor = s.style.Palette.Accent
 			} else {
 				link.TextColor = s.style.Palette.Muted
@@ -144,6 +194,9 @@ func (s *Shell) layoutSidebar(gtx layout.Context) layout.Dimensions {
 
 func (s *Shell) layoutMain(gtx layout.Context) layout.Dimensions {
 	return layout.UniformInset(unit.Dp(ui.PAGE_PADDING)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		if s.page != nil {
+			return s.page(s.style, gtx)
+		}
 		return s.active.layout(s.style, gtx)
 	})
 }
@@ -153,7 +206,13 @@ func (s *Shell) layoutStatus(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
 	ui.Fill(gtx, s.style.Palette.Chrome)
 	return layout.Inset{Left: unit.Dp(14), Right: unit.Dp(14), Top: unit.Dp(4)}.Layout(gtx,
-		ui.Label(s.style, i18n.T("Ready")).Layout)
+		func(gtx layout.Context) layout.Dimensions {
+			status := s.status
+			if status == "" {
+				status = i18n.T("Ready")
+			}
+			return ui.Label(s.style, status).Layout(gtx)
+		})
 }
 
 // placeholder renders an area that is not implemented yet.
