@@ -63,6 +63,25 @@
     "Thickness": "Dicke",
     "First digit: how strongly the airfoil is curved, in % of the chord. 0 means symmetric.": "Erste Ziffer: wie stark das Profil gewölbt ist, in % der Profiltiefe. 0 bedeutet symmetrisch.",
     "Second digit: where the curve is highest, in tenths of the chord. 4 means at 40 %.": "Zweite Ziffer: wo die Wölbung am größten ist, in Zehnteln der Profiltiefe. 4 bedeutet bei 40 %.",
-    "Last two digits: the maximum thickness in % of the chord.": "Letzte zwei Ziffern: die größte Dicke in % der Profiltiefe."
+    "Last two digits: the maximum thickness in % of the chord.": "Letzte zwei Ziffern: die größte Dicke in % der Profiltiefe.",
+
+    "the surface needs at least one section": "die Fläche braucht mindestens einen Abschnitt",
+    "the span must be greater than 0": "die Spannweite muss größer als 0 sein",
+    "the twist pivot must be between 0 and 100 %%": "der Drehpunkt der Schränkung muss zwischen 0 und 100 %% liegen",
+    "the dihedral must be between -90° and 90°": "die V-Form muss zwischen -90° und 90° liegen",
+    "no airfoil selected at the start": "am Anfang ist kein Profil gewählt",
+    "no airfoil selected at the end": "am Ende ist kein Profil gewählt",
+    "the chord at the start must be greater than 0": "die Profiltiefe am Anfang muss größer als 0 sein",
+    "the chord at the end must be greater than 0": "die Profiltiefe am Ende muss größer als 0 sein",
+    "the thickness at the start must be between 0 and 50 %%": "die Dicke am Anfang muss zwischen 0 und 50 %% liegen",
+    "the thickness at the end must be between 0 and 50 %%": "die Dicke am Ende muss zwischen 0 und 50 %% liegen",
+    "cutout %d: %s": "Ausschnitt %d: %s",
+    "the diameter must be greater than 0": "der Durchmesser muss größer als 0 sein",
+    "width and height must be greater than 0": "Breite und Höhe müssen größer als 0 sein",
+    "unknown placement %q": "unbekannte Lage %q",
+    "unknown shape %q": "unbekannte Form %q",
+    "the position must be between 0 and 100 %%": "die Position muss zwischen 0 und 100 %% liegen",
+    "the position must not be negative": "die Position darf nicht negativ sein",
+    "unknown unit %q": "unbekannte Einheit %q"
   }
 }

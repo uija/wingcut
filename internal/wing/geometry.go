@@ -1,0 +1,221 @@
+package wing
+
+import (
+	"math"
+
+	"github.com/uija/wingcut/internal/airfoil"
+)
+
+// AirfoilSource provides airfoils by name, e.g. the airfoil library.
+type AirfoilSource interface {
+	Load(name string) (*airfoil.Airfoil, error)
+}
+
+// RibShape is the computed outline of one rib in mm. x runs backwards from
+// the root leading edge (sweep included), y upwards perpendicular to the
+// section's surface. Twist is applied.
+type RibShape struct {
+	Outline []airfoil.Point
+	// Cutouts are closed polygons in the same coordinates as Outline.
+	Cutouts [][]airfoil.Point
+	// LeadingEdge is the x of the leading edge before twist.
+	LeadingEdge float64
+	Chord       float64
+	// Twist is the accumulated twist angle in degrees.
+	Twist float64
+}
+
+// Point3 is a position in space: X backwards, Y outwards along the span
+// (horizontal), Z upwards.
+type Point3 struct {
+	X, Y, Z float64
+}
+
+// SectionShape is the geometry of one section.
+type SectionShape struct {
+	Start, End RibShape
+	// StartPosition and EndPosition locate the chord line origin (x = 0)
+	// of both ribs; dihedral is applied, sweep is part of the rib x.
+	StartPosition, EndPosition Point3
+	Dihedral                   float64
+}
+
+// Shape computes all ribs of the wing.
+func (w *Wing) Shape(src AirfoilSource) ([]SectionShape, error) {
+	if err := w.Validate(); err != nil {
+		return nil, err
+	}
+	cache := map[string]*airfoil.Airfoil{}
+	load := func(name string) (*airfoil.Airfoil, error) {
+		if a, ok := cache[name]; ok {
+			return a, nil
+		}
+		a, err := src.Load(name)
+		if err != nil {
+			return nil, err
+		}
+		cache[name] = a
+		return a, nil
+	}
+
+	shapes := make([]SectionShape, len(w.Sections))
+	leadingEdge, twist := 0.0, 0.0
+	position := Point3{}
+	for i, s := range w.Sections {
+		start, end := w.Start(i), s.End
+		startAirfoil, err := load(start.Airfoil)
+		if err != nil {
+			return nil, err
+		}
+		endAirfoil, err := load(end.Airfoil)
+		if err != nil {
+			return nil, err
+		}
+		startShaped := shapeAirfoil(startAirfoil, start)
+		endShaped := shapeAirfoil(endAirfoil, end)
+
+		endLeadingEdge := leadingEdge + s.Sweep
+		endTwist := twist + s.Twist
+		dihedral := s.Dihedral * math.Pi / 180
+		endPosition := Point3{
+			Y: position.Y + s.Span*math.Cos(dihedral),
+			Z: position.Z + s.Span*math.Sin(dihedral),
+		}
+
+		startCutouts, endCutouts := sectionCutouts(s, start, end, startShaped, endShaped)
+		shapes[i] = SectionShape{
+			Start:         placeRib(startShaped, start.Chord, startCutouts, leadingEdge, twist, s.TwistPivot),
+			End:           placeRib(endShaped, end.Chord, endCutouts, endLeadingEdge, endTwist, s.TwistPivot),
+			StartPosition: position,
+			EndPosition:   endPosition,
+			Dihedral:      s.Dihedral,
+		}
+		leadingEdge, twist, position = endLeadingEdge, endTwist, endPosition
+	}
+	return shapes, nil
+}
+
+// shapeAirfoil applies the thickness of r; the result is still normalized.
+func shapeAirfoil(a *airfoil.Airfoil, r Rib) *airfoil.Airfoil {
+	if r.Thickness > 0 {
+		return a.WithThickness(r.Thickness / 100)
+	}
+	return a
+}
+
+// placeRib scales a normalized outline to the chord, turns it by twist
+// around the pivot and moves it to the leading edge position.
+func placeRib(a *airfoil.Airfoil, chord float64, cutouts [][]airfoil.Point, leadingEdge, twist, pivot float64) RibShape {
+	angle := -twist * math.Pi / 180 // positive twist turns the nose up
+	sin, cos := math.Sincos(angle)
+	pivotX := pivot / 100 * chord
+	place := func(p airfoil.Point) airfoil.Point {
+		x, y := p.X-pivotX, p.Y
+		return airfoil.Point{
+			X: leadingEdge + pivotX + x*cos - y*sin,
+			Y: x*sin + y*cos,
+		}
+	}
+	outline := make([]airfoil.Point, len(a.Points))
+	for i, p := range a.Points {
+		outline[i] = place(airfoil.Point{X: p.X * chord, Y: p.Y * chord})
+	}
+	placed := make([][]airfoil.Point, len(cutouts))
+	for i, c := range cutouts {
+		placed[i] = make([]airfoil.Point, len(c))
+		for j, p := range c {
+			placed[i][j] = place(p)
+		}
+	}
+	return RibShape{Outline: outline, Cutouts: placed, LeadingEdge: leadingEdge, Chord: chord, Twist: twist}
+}
+
+// sectionCutouts returns the cutout polygons of both ribs in mm, relative
+// to each rib's leading edge and before twist.
+func sectionCutouts(s Section, start, end Rib, startAirfoil, endAirfoil *airfoil.Airfoil) (startPolys, endPolys [][]airfoil.Point) {
+	for _, c := range s.Cutouts {
+		startX := c.centerX(start.Chord)
+		endX := c.centerX(end.Chord)
+		if c.Joiner && c.placement() == Center {
+			// The straight rod keeps its position along the flight
+			// direction, so the sweep moves it towards the end rib's nose.
+			endX = startX - s.Sweep
+		}
+		switch c.placement() {
+		case Center:
+			startY := camber(startAirfoil, startX, start.Chord) + c.Offset
+			endY := camber(endAirfoil, endX, end.Chord) + c.Offset
+			if c.Joiner {
+				// The rod stays horizontal while the section rises by its
+				// dihedral, so the rod drops relative to the outer rib.
+				endY = startY - s.Span*math.Tan(s.Dihedral*math.Pi/180)
+			}
+			startPolys = append(startPolys, c.centered(startX, startY))
+			endPolys = append(endPolys, c.centered(endX, endY))
+		case Top, Bottom, TopBottom:
+			if c.placement() != Bottom {
+				startPolys = append(startPolys, channel(startAirfoil, start.Chord, startX, c.Width, c.Height, true))
+				endPolys = append(endPolys, channel(endAirfoil, end.Chord, endX, c.Width, c.Height, true))
+			}
+			if c.placement() != Top {
+				startPolys = append(startPolys, channel(startAirfoil, start.Chord, startX, c.Width, c.Height, false))
+				endPolys = append(endPolys, channel(endAirfoil, end.Chord, endX, c.Width, c.Height, false))
+			}
+		}
+	}
+	return startPolys, endPolys
+}
+
+func (c Cutout) centerX(chord float64) float64 {
+	if c.PositionUnit == Percent {
+		return c.Position / 100 * chord
+	}
+	return c.Position
+}
+
+func camber(a *airfoil.Airfoil, x, chord float64) float64 {
+	u := clampUnit(x / chord)
+	return (a.UpperAt(u) + a.LowerAt(u)) / 2 * chord
+}
+
+func clampUnit(v float64) float64 {
+	return min(max(v, 0), 1)
+}
+
+const circleSegments = 48
+
+func (c Cutout) centered(x, y float64) []airfoil.Point {
+	if c.Shape == Round {
+		r := c.Diameter / 2
+		points := make([]airfoil.Point, circleSegments)
+		for i := range points {
+			a := 2 * math.Pi * float64(i) / circleSegments
+			points[i] = airfoil.Point{X: x + r*math.Cos(a), Y: y + r*math.Sin(a)}
+		}
+		return points
+	}
+	w, h := c.Width/2, c.Height/2
+	return []airfoil.Point{{X: x - w, Y: y + h}, {X: x + w, Y: y + h}, {X: x + w, Y: y - h}, {X: x - w, Y: y - h}}
+}
+
+// channel returns a notch of the given width and depth at the upper or
+// lower surface. Its open side follows the surface; the depth is measured
+// from the surface at the channel's center.
+func channel(a *airfoil.Airfoil, chord, x, width, depth float64, upper bool) []airfoil.Point {
+	surface := a.LowerAt
+	sign := 1.0
+	if upper {
+		surface = a.UpperAt
+		sign = -1
+	}
+	at := func(x float64) float64 { return surface(clampUnit(x/chord)) * chord }
+	left, right := x-width/2, x+width/2
+	const samples = 8
+	points := make([]airfoil.Point, 0, samples+3)
+	for i := 0; i <= samples; i++ {
+		px := left + (right-left)*float64(i)/samples
+		points = append(points, airfoil.Point{X: px, Y: at(px)})
+	}
+	floor := at(x) + sign*depth
+	return append(points, airfoil.Point{X: right, Y: floor}, airfoil.Point{X: left, Y: floor})
+}

@@ -79,3 +79,22 @@ func TestNACAPassesImportCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestWithThicknessKeepsCamber(t *testing.T) {
+	a, _ := NACA4{Camber: 4, CamberPos: 4, Thickness: 12}.Airfoil(NACADefaultPoints)
+	thin := a.WithThickness(0.08)
+	thickness, _ := thin.Thickness()
+	if math.Abs(thickness-0.08) > 0.001 {
+		t.Fatalf("thickness %.4f", thickness)
+	}
+	for _, x := range []float64{0.1, 0.4, 0.8} {
+		before := (a.UpperAt(x) + a.LowerAt(x)) / 2
+		after := (thin.UpperAt(x) + thin.LowerAt(x)) / 2
+		if math.Abs(before-after) > 0.0005 {
+			t.Fatalf("camber at %.1f changed from %.4f to %.4f", x, before, after)
+		}
+	}
+	if a.Points[5] == thin.Points[5] {
+		t.Fatal("original changed or copy not scaled")
+	}
+}

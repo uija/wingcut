@@ -101,3 +101,32 @@ func interpolate(surface []Point, x float64) float64 {
 	}
 	return surface[len(surface)-1].Y
 }
+
+// UpperAt returns the height of the upper surface at chord position x
+// (0 … 1).
+func (a *Airfoil) UpperAt(x float64) float64 {
+	return interpolate(a.Upper(), x)
+}
+
+// LowerAt returns the height of the lower surface at chord position x
+// (0 … 1).
+func (a *Airfoil) LowerAt(x float64) float64 {
+	return interpolate(a.Lower(), x)
+}
+
+// WithThickness returns a copy scaled to the maximum thickness t (relative
+// to the chord). The camber line stays unchanged.
+func (a *Airfoil) WithThickness(t float64) *Airfoil {
+	current, _ := a.Thickness()
+	result := &Airfoil{Name: a.Name, Points: slices.Clone(a.Points)}
+	if current <= 0 || t <= 0 {
+		return result
+	}
+	factor := t / current
+	upper, lower := a.Upper(), a.Lower()
+	for i, p := range a.Points {
+		camber := (interpolate(upper, p.X) + interpolate(lower, p.X)) / 2
+		result.Points[i].Y = camber + (p.Y-camber)*factor
+	}
+	return result
+}
