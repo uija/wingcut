@@ -35,7 +35,7 @@ func TestRenderPreviews(t *testing.T) {
 		"ribs0.png":     ribView(st, shapes, 0),
 		"ribs1.png":     ribView(st, shapes, 1),
 		"planform.png":  planformView(st, shapes, true, 1),
-		"wireframe.png": wireframeView(st, shapes, true, 1),
+		"wireframe.png": wireframeView(st, shapes, true, 1, newCamera(-25, 20)),
 	}
 	for name, v := range views {
 		size := image.Pt(900, 500)
@@ -85,6 +85,8 @@ func TestRenderShell(t *testing.T) {
 	}
 	shell.design.buildEditor()
 	shell.design.validate()
+	turned := shell.design.preview.nav(preview3D)
+	turned.Azimuth, turned.Elevation = 30, 35
 	for _, mode := range []previewMode{previewRibs, previewPlanform, preview3D} {
 		shell.design.preview.mode = mode
 		size := image.Pt(1280, 800)

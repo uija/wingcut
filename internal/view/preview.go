@@ -24,8 +24,9 @@ const (
 
 // preview draws the computed wing geometry.
 type preview struct {
-	mode   previewMode
-	clicks [3]widget.Clickable
+	mode       previewMode
+	clicks     [3]widget.Clickable
+	navigation [3]*plot.Navigation
 
 	shapes []wing.SectionShape
 	err    error
@@ -35,12 +36,24 @@ func (p *preview) set(shapes []wing.SectionShape, err error) {
 	p.shapes, p.err = shapes, err
 }
 
+func (p *preview) nav(mode previewMode) *plot.Navigation {
+	if p.navigation[mode] == nil {
+		if mode == preview3D {
+			p.navigation[mode] = plot.NewNavigation(true, -25, 20)
+		} else {
+			p.navigation[mode] = plot.NewNavigation(false, 0, 0)
+		}
+	}
+	return p.navigation[mode]
+}
+
 func (p *preview) update(gtx layout.Context) {
 	for i := range p.clicks {
 		if p.clicks[i].Clicked(gtx) {
 			p.mode = previewMode(i)
 		}
 	}
+	p.nav(p.mode).Update(gtx)
 }
 
 func (p *preview) layout(style *ui.Style, gtx layout.Context, w *wing.Wing, selected int) layout.Dimensions {
@@ -76,13 +89,25 @@ func (p *preview) layout(style *ui.Style, gtx layout.Context, w *wing.Wing, sele
 				case previewPlanform:
 					view = planformView(style, p.shapes, w.Mirrored, selected)
 				case preview3D:
-					view = wireframeView(style, p.shapes, w.Mirrored, selected)
+					nav := p.nav(preview3D)
+					view = wireframeView(style, p.shapes, w.Mirrored, selected, newCamera(nav.Azimuth, nav.Elevation))
 				default:
 					view = ribView(style, p.shapes, selected)
 				}
 				view.Padding = 16
+				view.Navigation = p.nav(p.mode)
 				return view.Layout(gtx)
 			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if p.err != nil {
+				return layout.Dimensions{}
+			}
+			hint := i18n.T("Wheel: zoom · drag: move · double click: reset")
+			if p.mode == preview3D {
+				hint = i18n.T("Wheel: zoom · drag: turn · right drag or Shift: move · double click: reset")
+			}
+			return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, mutedLabel(style, hint))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if p.err != nil || p.mode != previewRibs {
@@ -208,8 +233,7 @@ func ribPoint3(p airfoil.Point, position wing.Point3, dihedral, side float64) wi
 	}
 }
 
-func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, selected int) plot.View {
-	cam := newCamera(-25, 20)
+func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, selected int, cam camera) plot.View {
 	var contours []plot.Contour
 	sides := []float64{1}
 	if mirrored {
@@ -250,7 +274,43 @@ func wireframeView(style *ui.Style, shapes []wing.SectionShape, mirrored bool, s
 			}
 		}
 	}
-	return plot.View{Contours: contours}
+	return plot.View{Contours: contours, Extent: sphereExtent(shapes, mirrored, cam)}
+}
+
+// sphereExtent returns points enclosing the wing from every viewing angle,
+// so the scale does not change while the view turns.
+func sphereExtent(shapes []wing.SectionShape, mirrored bool, cam camera) []airfoil.Point {
+	var points []wing.Point3
+	for _, s := range shapes {
+		for _, r := range []struct {
+			rib      wing.RibShape
+			position wing.Point3
+		}{{s.Start, s.StartPosition}, {s.End, s.EndPosition}} {
+			for _, p := range r.rib.Outline {
+				points = append(points, ribPoint3(p, r.position, s.Dihedral, 1))
+				if mirrored {
+					points = append(points, ribPoint3(p, r.position, s.Dihedral, -1))
+				}
+			}
+		}
+	}
+	if len(points) == 0 {
+		return nil
+	}
+	var center wing.Point3
+	for _, p := range points {
+		center.X += p.X
+		center.Y += p.Y
+		center.Z += p.Z
+	}
+	n := float64(len(points))
+	center = wing.Point3{X: center.X / n, Y: center.Y / n, Z: center.Z / n}
+	radius := 0.0
+	for _, p := range points {
+		radius = max(radius, math.Sqrt((p.X-center.X)*(p.X-center.X)+(p.Y-center.Y)*(p.Y-center.Y)+(p.Z-center.Z)*(p.Z-center.Z)))
+	}
+	c := cam.project(center)
+	return []airfoil.Point{{X: c.X - radius, Y: c.Y - radius}, {X: c.X + radius, Y: c.Y + radius}}
 }
 
 // stationFractions are positions along each surface, measured by contour

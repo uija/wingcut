@@ -73,7 +73,7 @@ func TestRibPointTiltsWithDihedral(t *testing.T) {
 
 func TestWireframeHasRibsAndSpanLines(t *testing.T) {
 	shapes := testShapes(t)
-	view := wireframeView(&ui.Style{}, shapes, true, 0)
+	view := wireframeView(&ui.Style{}, shapes, true, 0, newCamera(-25, 20))
 	perSection := 2 + 2*len(stationFractions) + 1
 	if len(view.Contours) != 2*len(shapes)*perSection {
 		t.Fatalf("%d contours", len(view.Contours))
@@ -95,5 +95,15 @@ func TestStationsMatchAcrossAirfoils(t *testing.T) {
 		if s[0].X < s[1].X {
 			t.Fatalf("first station is not at the trailing edge: %v", s)
 		}
+	}
+}
+
+func TestSphereExtentDoesNotDependOnAngle(t *testing.T) {
+	shapes := testShapes(t)
+	size := func(e []airfoil.Point) float64 { return e[1].X - e[0].X }
+	a := sphereExtent(shapes, true, newCamera(-25, 20))
+	b := sphereExtent(shapes, true, newCamera(70, -40))
+	if math.Abs(size(a)-size(b)) > 1e-9 {
+		t.Fatalf("extent changes with the angle: %v / %v", size(a), size(b))
 	}
 }

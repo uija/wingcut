@@ -34,6 +34,11 @@ type View struct {
 	Padding unit.Dp
 	// Height is the preferred height. Zero uses all available height.
 	Height unit.Dp
+	// Extent adds invisible points to the fitted area, e.g. a bounding
+	// sphere that keeps the scale steady while a 3D view turns.
+	Extent []airfoil.Point
+	// Navigation, if set, adds zoom and pan by mouse.
+	Navigation *Navigation
 }
 
 // Layout draws the view and fills the available width.
@@ -48,7 +53,12 @@ func (v View) Layout(gtx layout.Context) layout.Dimensions {
 	all := make([]Contour, 0, len(v.Lines)+len(v.Contours))
 	all = append(all, v.Lines...)
 	all = append(all, v.Contours...)
-	t, ok := fit(bounds(all), size, float64(gtx.Dp(v.Padding)))
+	fitted := append(all, Contour{Points: v.Extent})
+	t, ok := fit(bounds(fitted), size, float64(gtx.Dp(v.Padding)))
+	if v.Navigation != nil {
+		v.Navigation.layoutInput(gtx, size)
+		t.nav = v.Navigation
+	}
 	if !ok {
 		return layout.Dimensions{Size: size}
 	}
@@ -108,10 +118,15 @@ func bounds(contours []Contour) box {
 type transform struct {
 	scale          float64
 	offsetX, baseY float64
+	nav            *Navigation
 }
 
 func (t transform) apply(p airfoil.Point) f32.Point {
-	return f32.Pt(float32(t.offsetX+p.X*t.scale), float32(t.baseY-p.Y*t.scale))
+	screen := f32.Pt(float32(t.offsetX+p.X*t.scale), float32(t.baseY-p.Y*t.scale))
+	if t.nav != nil {
+		return t.nav.apply(screen)
+	}
+	return screen
 }
 
 // fit centers b in size with a uniform scale.
