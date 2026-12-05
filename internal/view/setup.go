@@ -245,6 +245,49 @@ func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimension
 	children := []layout.FlexChild{
 		layout.Rigid(ui.PageTitle(style, i18n.T("Setup"), gtx).Layout),
 		spacer(12),
+	}
+	// The motion test sits next to the profile, so values and their test
+	// are on screen together.
+	profile := append([]layout.FlexChild{layout.Rigid(ui.HeaderLabel(style, i18n.T("Machine profile")).Layout), spacer(4)}, v.profileRows(style)...)
+	motion := v.motionRows(style)
+	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, profile...)
+			}),
+			layout.Rigid(layout.Spacer{Width: unit.Dp(40)}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(520)))
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, motion...)
+			}),
+		)
+	}))
+	list := material.List(style.Theme, &v.list)
+	return list.Layout(gtx, len(children), func(gtx layout.Context, i int) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children[i])
+	})
+}
+
+// firmwareLine describes the firmware found on the board.
+func (v *setupView) firmwareLine() layout.Widget {
+	style := v.style
+	switch {
+	case v.conn != nil && v.firmware == firmware.Current:
+		return ui.ColorLabel(style.Palette.Yes, ui.Label(style, i18n.Tf("WingCut firmware (GRBL-Mega-5X %s)", v.version))).Layout
+	case v.conn != nil && v.firmware == firmware.Other:
+		return ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.Tf("The board runs GRBL-Mega-5X %s, which is not the WingCut firmware.", v.version))).Layout
+	case v.conn != nil:
+		return ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.T("The board runs a GRBL that is not the WingCut firmware."))).Layout
+	case v.problem != "":
+		return ui.ColorLabel(style.Palette.No, ui.Label(style, v.problem)).Layout
+	}
+	return nil
+}
+
+// connectionRows choose the port, connect and show the firmware found,
+// with the offer to install the WingCut firmware.
+func (v *setupView) connectionRows(style *ui.Style) []layout.FlexChild {
+	children := []layout.FlexChild{
 		layout.Rigid(ui.HeaderLabel(style, i18n.T("Connection")).Layout),
 		spacer(4),
 	}
@@ -287,40 +330,5 @@ func (v *setupView) Layout(style *ui.Style, gtx layout.Context) layout.Dimension
 			spacer(4),
 			layout.Rigid(mutedLabel(style, i18n.T("Replaces the firmware on the board. GRBL settings may be reset to their defaults."))))
 	}
-	// The motion test sits next to the profile, so values and their test
-	// are on screen together.
-	profile := append([]layout.FlexChild{layout.Rigid(ui.HeaderLabel(style, i18n.T("Machine profile")).Layout), spacer(4)}, v.profileRows(style)...)
-	motion := v.motionRows(style)
-	children = append(children, spacer(20), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, profile...)
-			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(40)}.Layout),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(520)))
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, motion...)
-			}),
-		)
-	}))
-	list := material.List(style.Theme, &v.list)
-	return list.Layout(gtx, len(children), func(gtx layout.Context, i int) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children[i])
-	})
-}
-
-// firmwareLine describes the firmware found on the board.
-func (v *setupView) firmwareLine() layout.Widget {
-	style := v.style
-	switch {
-	case v.conn != nil && v.firmware == firmware.Current:
-		return ui.ColorLabel(style.Palette.Yes, ui.Label(style, i18n.Tf("WingCut firmware (GRBL-Mega-5X %s)", v.version))).Layout
-	case v.conn != nil && v.firmware == firmware.Other:
-		return ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.Tf("The board runs GRBL-Mega-5X %s, which is not the WingCut firmware.", v.version))).Layout
-	case v.conn != nil:
-		return ui.ColorLabel(style.Palette.No, ui.Label(style, i18n.T("The board runs a GRBL that is not the WingCut firmware."))).Layout
-	case v.problem != "":
-		return ui.ColorLabel(style.Palette.No, ui.Label(style, v.problem)).Layout
-	}
-	return nil
+	return children
 }

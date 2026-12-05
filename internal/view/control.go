@@ -7,18 +7,17 @@ import (
 	"github.com/uija/wingcut/internal/ui"
 )
 
-// ControlLayout is the Control area: operating the connected machine. It
-// shares the connection with the setup.
+// ControlLayout is the Control area: connecting and operating the
+// machine. The setup uses the same connection for its motion test.
 func (v *setupView) ControlLayout(style *ui.Style, gtx layout.Context) layout.Dimensions {
 	v.fields.form.LayoutInputLayer(gtx)
 	children := []layout.FlexChild{
 		layout.Rigid(ui.PageTitle(style, i18n.T("Control"), gtx).Layout),
 		spacer(12),
 	}
-	if !v.canMove() {
-		children = append(children, layout.Rigid(mutedLabel(style, i18n.T("Connect the machine under Setup."))))
-	} else {
-		children = append(children,
+	children = append(children, v.connectionRows(style)...)
+	if v.canMove() {
+		children = append(children, spacer(20),
 			layout.Rigid(ui.HeaderLabel(style, i18n.T("Homing")).Layout),
 			layout.Rigid(mutedLabel(style, i18n.T("Moves each axis with a limit switch to its switch and back by the pull-off distance; that point becomes the axis' 0. The machine stays there."))),
 			spacer(8))
