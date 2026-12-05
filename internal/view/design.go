@@ -319,9 +319,7 @@ func (d *designView) Update(gtx layout.Context) {
 		}
 		break
 	}
-	if len(d.clicks) != len(d.wing.Sections)+1 {
-		d.clicks = make([]widget.Clickable, len(d.wing.Sections)+1)
-	}
+	d.syncClicks()
 	for i := range d.clicks {
 		if d.clicks[i].Clicked(gtx) {
 			d.selected = i - 1
@@ -332,6 +330,15 @@ func (d *designView) Update(gtx layout.Context) {
 	d.preview.update(gtx)
 	if d.rebuild {
 		d.buildEditor()
+	}
+	// Buttons in the editor may have added or removed sections.
+	d.syncClicks()
+}
+
+// syncClicks keeps one list entry per rib: root plus each section.
+func (d *designView) syncClicks() {
+	if len(d.clicks) != len(d.wing.Sections)+1 {
+		d.clicks = make([]widget.Clickable, len(d.wing.Sections)+1)
 	}
 }
 

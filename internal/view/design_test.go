@@ -1,9 +1,13 @@
 package view
 
 import (
+	"image"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gioui.org/layout"
+	"gioui.org/op"
 
 	"github.com/uija/wingcut/internal/config"
 	"github.com/uija/wingcut/internal/i18n"
@@ -127,5 +131,27 @@ func TestSaveRemembersFile(t *testing.T) {
 	again := newDesignView(&ui.Style{}, nil, d.config, func() {}, func(string) {})
 	if again.wing.Name != "Saved wing" || again.path != path {
 		t.Fatal("last file not opened at start")
+	}
+}
+
+// WC-26: removing a section with the button must not leave a list entry
+// for the removed section in the same frame.
+func TestRemoveButtonKeepsListInSync(t *testing.T) {
+	d, _ := testDesign(t)
+	d.selected = 0
+	d.appendSection()
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(1280, 800))}
+	d.Update(gtx)
+	if len(d.clicks) != 3 {
+		t.Fatalf("%d list entries", len(d.clicks))
+	}
+	d.removeSecion.Click()
+	d.Update(gtx)
+	if len(d.wing.Sections) != 1 {
+		t.Fatalf("%d sections after remove", len(d.wing.Sections))
+	}
+	if len(d.clicks) != len(d.wing.Sections)+1 {
+		t.Fatalf("%d list entries for %d sections", len(d.clicks), len(d.wing.Sections))
 	}
 }
