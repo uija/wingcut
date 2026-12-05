@@ -42,6 +42,7 @@ type Shell struct {
 	airfoils     *airfoilsView
 	importDialog *importDialog
 	nacaDialog   *nacaDialog
+	design       *designView
 }
 
 // NewShell constructs the root application view.
@@ -64,8 +65,9 @@ func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell 
 	s.importDialog = newImportDialog(s.style, s.library, invalidate, s.airfoilImported)
 	s.nacaDialog = newNACADialog(s.style, s.importDialog.Review)
 	s.airfoils = newAirfoilsView(s.library, s.importDialog.Start, s.nacaDialog.Open)
+	s.design = newDesignView(s.style, s.library, cfg, invalidate, s.setStatus)
 	s.areas = []*area{
-		{label: "Design", layout: placeholder("Design")},
+		{label: "Design", layout: s.design.Layout},
 		{label: "Setup", layout: placeholder("Setup")},
 		{label: "Control", layout: placeholder("Control")},
 	}
@@ -79,7 +81,12 @@ func NewShell(cfg *config.Config, closeWindow func(), invalidate func()) *Shell 
 func (s *Shell) buildMenu() {
 	s.menuBar = menu.NewBar(s.style, "WINGCUT")
 	fileMenu := s.menuBar.AddMenu(i18n.T("File"))
-	fileMenu.AddItem(i18n.T("Quit"), s.closeWindow)
+	fileMenu.AddItem(i18n.T("New"), s.inDesign(s.design.New))
+	fileMenu.AddItem(i18n.T("Open…"), s.inDesign(s.design.Open))
+	fileMenu.AddItem(i18n.T("Save"), s.inDesign(s.design.Save))
+	fileMenu.AddItem(i18n.T("Save as…"), s.inDesign(s.design.SaveAs))
+	fileMenu.AddSeparator()
+	fileMenu.AddItem(i18n.T("Quit"), func() { s.design.Quit(s.closeWindow) })
 
 	if s.library != nil {
 		airfoilMenu := s.menuBar.AddMenu(i18n.T("Airfoils"))
@@ -111,12 +118,27 @@ func openLibrary() *library.Library {
 	return lib
 }
 
+// inDesign wraps a file action so the design area becomes visible.
+func (s *Shell) inDesign(action func()) func() {
+	return func() {
+		s.active = s.areas[0]
+		s.page = nil
+		action()
+	}
+}
+
+func (s *Shell) setStatus(text string) {
+	s.status = text
+	s.invalidate()
+}
+
 func (s *Shell) showAirfoils() {
 	s.page = s.airfoils.Layout
 }
 
 func (s *Shell) airfoilImported(name string) {
 	s.airfoils.Refresh()
+	s.design.Refresh()
 	s.airfoils.Select(name)
 	s.showAirfoils()
 	s.status = i18n.Tf("Airfoil %q imported.", name)
@@ -168,6 +190,9 @@ func (s *Shell) update(gtx layout.Context) {
 		}
 	}
 	s.airfoils.Update(gtx)
+	// Always update the design view: results of file dialogs arrive there,
+	// even while another area is shown.
+	s.design.Update(gtx)
 	s.menuBar.Update(gtx)
 }
 

@@ -17,6 +17,8 @@ type Config struct {
 	WindowWidth  int    `json:"window_width"`
 	WindowHeight int    `json:"window_height"`
 	Language     string `json:"language"`
+	// LastFile is the surface opened at startup.
+	LastFile string `json:"last_file"`
 
 	path string
 }

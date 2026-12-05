@@ -14,6 +14,10 @@ import (
 // msg("…", …) calls.
 var translatable = regexp.MustCompile(`(?:i18n\.Tf?|\bmsg)\(\s*("(?:[^"\\]|\\.)*")`)
 
+// fieldLabel matches the label of form fields such as
+// fs.number("key", "Label", …), which the field translates when drawn.
+var fieldLabel = regexp.MustCompile(`\bfs\.(?:number|choice|check)\([^,]+,\s*("(?:[^"\\]|\\.)*")`)
+
 // TestLocalesCoverAllTexts makes sure every locale translates every literal
 // text passed to the translation functions.
 func TestLocalesCoverAllTexts(t *testing.T) {
@@ -33,7 +37,9 @@ func TestLocalesCoverAllTexts(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, match := range translatable.FindAllStringSubmatch(string(data), -1) {
+		matches := translatable.FindAllStringSubmatch(string(data), -1)
+		matches = append(matches, fieldLabel.FindAllStringSubmatch(string(data), -1)...)
+		for _, match := range matches {
 			text, err := strconv.Unquote(match[1])
 			if err != nil {
 				t.Errorf("%s: %v", path, err)
